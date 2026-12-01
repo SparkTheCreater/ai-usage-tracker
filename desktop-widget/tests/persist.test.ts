@@ -133,3 +133,83 @@ describe("旧版 Electron userData 迁移", () => {
     await expect(migrateLegacyUserData(dir, dir)).resolves.toEqual({ migrated: false, copied: [] });
     await expect(migrateLegacyUserData("", dir)).resolves.toEqual({ migrated: false, copied: [] });
   });
+
+  it("仅复制已有的旧文件，且不会覆盖新目录中已存在的快照", async () => {
+    const root = await mkdtemp(join(tmpdir(), "ai-usage-migrate-partial-"));
+    const legacyDir = join(root, "Electron");
+    const userDataDir = join(root, "nested", "ai-usage-tracker");
+    await mkdir(legacyDir, { recursive: true });
+    await mkdir(userDataDir, { recursive: true });
+    await writeFile(join(legacyDir, WIDGET_CONFIG_FILE), JSON.stringify({ syncToken: "a".repeat(64) }), "utf8");
+    const existingSnapshot = generateDemoSnapshot(new Date("2026-11-01T08:00:00.000Z"));
+    await writeFile(join(userDataDir, WIDGET_SNAPSHOT_FILE), `${JSON.stringify(existingSnapshot)}\n`, "utf8");
+
+    const result = await migrateLegacyUserData(userDataDir, legacyDir);
+    expect(result.migrated).toBe(true);
+    expect(result.copied).toEqual([WIDGET_CONFIG_FILE]);
+    const kept = JSON.parse(await readFile(join(userDataDir, WIDGET_SNAPSHOT_FILE), "utf8"));
+    expect(kept.generatedAt).toBe(existingSnapshot.generatedAt);
+  });
+
+  it("新目录已有配置时，即使旧目录还有快照也不会抄过来", async () => {
+    const root = await mkdtemp(join(tmpdir(), "ai-usage-migrate-keep-"));
+    const legacyDir = join(root, "Electron");
+    const userDataDir = join(root, "ai-usage-tracker");
+    await mkdir(legacyDir, { recursive: true });
+    await mkdir(userDataDir, { recursive: true });
+    await writeFile(join(legacyDir, WIDGET_CONFIG_FILE), JSON.stringify({ syncToken: "e".repeat(64) }), "utf8");
+    await writeFile(join(legacyDir, WIDGET_SNAPSHOT_FILE), JSON.stringify(generateDemoSnapshot(new Date())), "utf8");
+    await writeFile(join(userDataDir, WIDGET_CONFIG_FILE), JSON.stringify({ syncToken: "f".repeat(64) }), "utf8");
+
+    const result = await migrateLegacyUserData(userDataDir, legacyDir);
+    expect(result.migrated).toBe(false);
+    expect(result.copied).toEqual([]);
+    await expect(readFile(join(userDataDir, WIDGET_SNAPSHOT_FILE), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("空目录名即使旧目录有配置也不迁移，并可以迁入多层新目录", async () => {
+    const root = await mkdtemp(join(tmpdir(), "ai-usage-migrate-empty-"));
+    const legacyDir = join(root, "Electron");
+    await mkdir(legacyDir, { recursive: true });
+    await writeFile(join(legacyDir, WIDGET_CONFIG_FILE), JSON.stringify({ syncToken: "b".repeat(64) }), "utf8");
+
+    const previousCwd = process.cwd();
+    const sandbox = await mkdtemp(join(tmpdir(), "ai-usage-cwd-"));
+    try {
+      process.chdir(sandbox);
+      await writeFile(join(sandbox, WIDGET_CONFIG_FILE), JSON.stringify({ syncToken: "c".repeat(64) }), "utf8");
+      await expect(migrateLegacyUserData("", legacyDir)).resolves.toEqual({ migrated: false, copied: [] });
+      const emptyLegacyDest = join(root, "should-not-fill");
+      await expect(migrateLegacyUserData(emptyLegacyDest, "")).resolves.toEqual({ migrated: false, copied: [] });
+      await expect(readFile(join(emptyLegacyDest, WIDGET_CONFIG_FILE), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+    } finally {
+      process.chdir(previousCwd);
+    }
+
+    const nested = join(root, "a", "b", "c");
+    const nestedResult = await migrateLegacyUserData(nested, legacyDir);
+    expect(nestedResult.migrated).toBe(true);
+    expect(nestedResult.copied).toEqual([WIDGET_CONFIG_FILE]);
+  });
+
+describe("配置规范化边界", () => {
+  it("非法配置源回退默认值，空 Token 会重新生成", () => {
+    const fromNull = normalizeConfig(null, "token-null");
+    expect(fromNull.syncToken).toBe("token-null");
+    expect(fromNull.alwaysOnTop).toBe(true);
+    expect(fromNull.pinToDesktop).toBe(false);
+
+    const generated = normalizeConfig(undefined, "");
+    expect(generated.syncToken).toMatch(/^[a-f0-9]{64}$/);
+
+    const pinned = normalizeConfig({ alwaysOnTop: true, pinToDesktop: true }, "tok");
+    expect(pinned.alwaysOnTop).toBe(false);
+    expect(pinned.pinToDesktop).toBe(true);
+
+    const unpinned = normalizeConfig({ alwaysOnTop: false, pinToDesktop: false }, "tok");
+    expect(unpinned.alwaysOnTop).toBe(false);
+
+    expect(normalizeConfig({ windowBounds: null }, "tok").windowBounds).toBeUndefined();
+    expect(normalizeConfig({ windowBounds: 5 }, "tok").windowBounds).toBeUndefined();
+  });
+});

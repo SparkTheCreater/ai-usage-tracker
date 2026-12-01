@@ -99,13 +99,13 @@ export async function migrateLegacyUserData(
     await copyFile(from, to);
     copied.push(name);
   }
-  return { migrated: copied.length > 0, copied };
+  return { migrated: true, copied };
 }
 
 function readSyncToken(source: Record<string, unknown>, fallbackToken?: string): string {
   return typeof source.syncToken === "string" && source.syncToken.trim()
     ? source.syncToken.trim()
-    : fallbackToken ?? generateSyncToken();
+    : fallbackToken || generateSyncToken();
 }
 
 function readWindowBounds(bounds: unknown): WindowBounds | undefined {
