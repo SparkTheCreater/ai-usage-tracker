@@ -152,3 +152,117 @@ describe("选项页", () => {
     );
   });
 });
+
+  it("配对返回空 Token 时不写入，空诊断数组也不展示标题", async () => {
+    vi.doMock("../src/sync.js", () => ({
+      fetchWidgetPairingToken: async () => ({ ok: true, token: "" }),
+    }));
+    const nodes = installDocument([
+      "form",
+      "status",
+      "deepseekApiKey",
+      "moonshotApiKey",
+      "demoMode",
+      "syncToken",
+      "refreshIntervalMinutes",
+      "diagnostics",
+      "diagnosticsBody",
+    ]);
+    nodes.diagnostics.hidden = false;
+    nodes.diagnosticsBody.textContent = "preset";
+    const local = storageArea({ refreshIntervalMinutes: 15 });
+    vi.stubGlobal("chrome", {
+      storage: { local, session: undefined },
+      runtime: {
+        sendMessage: vi.fn(async () => ({
+          snapshot: {
+            cards: [
+              { title: "Kimi", diagnostics: [] },
+              { title: "DeepSeek" },
+            ],
+          },
+        })),
+      },
+    });
+
+    await import("../src/options/options.js");
+    await vi.waitFor(() => {
+      expect(nodes.diagnostics.hidden).toBe(true);
+    });
+    expect(nodes.diagnosticsBody.textContent).toBe("");
+    expect(nodes.diagnosticsBody.textContent).not.toContain("Kimi");
+    expect(nodes.syncToken.value).toBe("");
+    expect(local.store.syncToken).toBeUndefined();
+  });
+
+  it("只有诊断容器没有正文时直接返回；快照缺失会清空正文；消息失败则隐藏", async () => {
+    const withSectionOnly = installDocument([
+      "form",
+      "status",
+      "deepseekApiKey",
+      "moonshotApiKey",
+      "demoMode",
+      "syncToken",
+      "refreshIntervalMinutes",
+      "diagnostics",
+    ]);
+    withSectionOnly.diagnostics.hidden = false;
+    const local = storageArea({ syncToken: "keep", refreshIntervalMinutes: 15 });
+    vi.stubGlobal("chrome", {
+      storage: { local, session: undefined },
+      runtime: { sendMessage: vi.fn(async () => ({ snapshot: { cards: [] } })) },
+    });
+    await import("../src/options/options.js");
+    await vi.waitFor(() => {
+      expect(withSectionOnly.syncToken.value).toBe("keep");
+    });
+    expect(withSectionOnly.diagnostics.hidden).toBe(false);
+
+    vi.resetModules();
+    const nodes = installDocument([
+      "form",
+      "status",
+      "deepseekApiKey",
+      "moonshotApiKey",
+      "demoMode",
+      "syncToken",
+      "refreshIntervalMinutes",
+      "diagnostics",
+      "diagnosticsBody",
+    ]);
+    nodes.diagnostics.hidden = false;
+    nodes.diagnosticsBody.textContent = "preset";
+    vi.stubGlobal("chrome", {
+      storage: { local, session: undefined },
+      runtime: { sendMessage: vi.fn(async () => ({})) },
+    });
+    await import("../src/options/options.js");
+    await vi.waitFor(() => {
+      expect(nodes.diagnosticsBody.textContent).toBe("");
+    });
+    expect(nodes.diagnostics.hidden).toBe(true);
+
+    vi.resetModules();
+    const failing = installDocument([
+      "form",
+      "status",
+      "deepseekApiKey",
+      "moonshotApiKey",
+      "demoMode",
+      "syncToken",
+      "refreshIntervalMinutes",
+      "diagnostics",
+      "diagnosticsBody",
+    ]);
+    failing.diagnostics.hidden = false;
+    failing.diagnosticsBody.textContent = "keep-on-error";
+    vi.stubGlobal("chrome", {
+      storage: { local, session: undefined },
+      runtime: { sendMessage: vi.fn(async () => { throw new Error("no bg"); }) },
+    });
+    await import("../src/options/options.js");
+    await vi.waitFor(() => {
+      expect(failing.diagnostics.hidden).toBe(true);
+    });
+    expect(failing.diagnosticsBody.textContent).toBe("keep-on-error");
+  });

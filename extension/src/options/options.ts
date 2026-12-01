@@ -87,7 +87,7 @@ async function loadDiagnostics(): Promise<void> {
     const payload = (await chrome.runtime.sendMessage({ type: "GET_SNAPSHOT" })) as {
       snapshot?: { cards?: DiagnosticCard[] };
     };
-    renderDiagnostics(section, body, diagnosticLines(payload.snapshot?.cards ?? []));
+    renderDiagnostics(section, body, diagnosticLines(payload.snapshot?.cards || []));
   } catch {
     section.hidden = true;
   }
