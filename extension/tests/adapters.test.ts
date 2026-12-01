@@ -143,6 +143,7 @@ describe("Grok Bot 采集", () => {
     stubChrome();
     const card = await collectGrokBot(now);
     expect(card.status).toBe("unavailable");
+    expect(card.unofficial).toBe(true);
     expect(card.message).toBe(GROK_BOT_GUIDANCE);
     expect(card.metrics).toEqual([]);
   });
@@ -152,6 +153,7 @@ describe("Grok Bot 采集", () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ error: "no" }, 401)));
     const card = await collectGrokBot(now);
     expect(card.status).toBe("unavailable");
+    expect(card.unofficial).toBe(true);
     expect(card.message).toContain("认证失败");
     expect(card.metrics).toEqual([]);
   });
@@ -169,8 +171,12 @@ describe("Grok Bot 采集", () => {
     );
     const card = await collectGrokBot(now);
     expect(card.status).toBe("ok");
+    expect(card.unofficial).toBe(true);
     expect(card.metrics.find((item) => item.id === "weekly-quota")?.percent).toBeCloseTo(45.3);
     expect(card.metrics.find((item) => item.id === "reset")?.text).toContain("12月2日");
+    expect(card.period?.start).toBe("2026-11-25T05:53:00.000Z");
+    expect(card.period?.end).toBe("2026-12-02T05:53:00.000Z");
+    expect(card.period?.kind).toBe("weekly-quota");
   });
 
   it("响应没有额度字段时不编造数字", async () => {
@@ -178,6 +184,7 @@ describe("Grok Bot 采集", () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ ok: true })));
     const card = await collectGrokBot(now);
     expect(card.status).toBe("unavailable");
+    expect(card.unofficial).toBe(true);
     expect(card.metrics).toEqual([]);
   });
 
@@ -188,6 +195,7 @@ describe("Grok Bot 采集", () => {
     }));
     const card = await collectGrokBot(now);
     expect(card.status).toBe("unavailable");
+    expect(card.unofficial).toBe(true);
     expect(card.message).toContain("network down");
     expect(card.message).toContain(GROK_BOT_GUIDANCE);
   });
