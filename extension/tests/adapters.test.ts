@@ -5,6 +5,7 @@ import { collectGrokBot, GROK_BOT_GUIDANCE } from "../src/adapters/grok-bot.js";
 import { collectMoonshot } from "../src/adapters/moonshot.js";
 import {
   DEEPSEEK_CONSOLE_EXPIRED_MESSAGE,
+  DEEPSEEK_CONSOLE_FETCH_FAILED_MESSAGE,
   DEEPSEEK_NOT_CONFIGURED_MESSAGE,
   MOONSHOT_NOT_CONFIGURED_MESSAGE,
 } from "@ai-usage-tracker/shared";
@@ -213,7 +214,12 @@ describe("DeepSeek 采集", () => {
     stubChrome({ deepseekToken: "expired-token" });
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => jsonResponse({ code: 40003, msg: "Authorization Failed (invalid token)" }, 200)),
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).includes("get_user_summary")) {
+          return jsonResponse({ code: 40003, msg: "Authorization Failed (invalid token)" }, 200);
+        }
+        return jsonResponse({ code: 1, msg: "busy" });
+      }),
     );
     const result = await collectDeepSeek({ apiKey: "", history: [], now });
     expect(result.card.status).toBe("unavailable");
@@ -268,6 +274,163 @@ describe("DeepSeek 采集", () => {
     const result = await collectDeepSeek({ apiKey: "sk-test", history: [], now });
     expect(["ok", "degraded", "estimated"]).toContain(result.card.status);
     expect(result.card.metrics.find((item) => item.id === "balance")?.value).toBeCloseTo(24.23);
+    expect(result.card.updatedAt).toBe(now.toISOString());
+    expect(result.card.diagnostics?.some((item) => item.path === "official.user_balance.status")).toBe(true);
+    expect(result.card.message ?? "").not.toContain("过期");
+    expect(result.card.metrics.find((item) => item.id === "spend")?.note ?? "").not.toContain("控制台会话");
+  });
+
+  it("没有控制台花费时会用余额快照估算", async () => {
+    stubChrome();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).includes("api.deepseek.com")) {
+          return jsonResponse({
+            is_available: true,
+            balance_infos: [
+              { currency: "CNY", total_balance: "20", granted_balance: "0", topped_up_balance: "20" },
+            ],
+          });
+        }
+        return jsonResponse({ error: "no" }, 404);
+      }),
+    );
+    const history = [
+      { date: "2026-11-01", balance: 40 },
+      { date: "2026-12-01", balance: 20 },
+    ];
+    const result = await collectDeepSeek({ apiKey: "sk-test", history, now });
+    expect(result.card.metrics.find((item) => item.id === "spend")?.estimated).toBe(true);
+  });
+
+  it("控制台花费优先于余额估算，诊断会记录 0 状态码和不超过 80 字的消息", async () => {
+    stubChrome({ deepseekToken: "user-token" });
+    const longOk = "m".repeat(80);
+    const tooLong = "m".repeat(81);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("get_user_summary")) {
+          return jsonResponse({
+            code: 0,
+            msg: longOk,
+            data: {
+              biz_code: 0,
+              normal_wallets: [{ currency: "CNY", balance: "20" }],
+              bonus_wallets: [{ currency: "CNY", balance: "0" }],
+            },
+          });
+        }
+        if (url.includes("cost")) {
+          return jsonResponse({ code: 0, msg: tooLong, buckets: [{ cost: "3.5" }] });
+        }
+        return jsonResponse({ code: 0, data: {} });
+      }),
+    );
+    const history = [
+      { date: "2026-11-01", balance: 30 },
+      { date: "2026-11-15", balance: 25 },
+      { date: "2026-12-01", balance: 20 },
+    ];
+    const result = await collectDeepSeek({ apiKey: "", history, now });
+    expect(result.card.metrics.find((item) => item.id === "spend")?.value).toBeCloseTo(3.5);
+    expect(result.card.metrics.find((item) => item.id === "spend")?.estimated).toBeFalsy();
+    const paths = result.card.diagnostics ?? [];
+    expect(paths.some((item) => item.path.endsWith(".code") && item.value === 0)).toBe(true);
+    expect(paths.some((item) => item.path.endsWith(".biz_code") && item.value === 0)).toBe(true);
+    expect(paths.some((item) => item.path.endsWith(".msg") && item.value === longOk)).toBe(true);
+    expect(paths.some((item) => typeof item.value === "string" && item.value.length > 80)).toBe(false);
+  });
+
+  it("仅花费接口未授权时也视为登录失效；官方余额优先于控制台余额", async () => {
+    stubChrome({ deepseekToken: "user-token" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("get_user_summary")) {
+          return jsonResponse({ code: 1, msg: "busy" });
+        }
+        return jsonResponse({ code: 40003, msg: "Authorization Failed (invalid token)" }, 200);
+      }),
+    );
+    const expired = await collectDeepSeek({ apiKey: "", history: [], now });
+    expect(expired.card.status).toBe("unavailable");
+    expect(expired.card.message).toBe(DEEPSEEK_CONSOLE_EXPIRED_MESSAGE);
+
+    stubChrome({ deepseekToken: "user-token" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("api.deepseek.com")) {
+          return jsonResponse({
+            is_available: true,
+            balance_infos: [
+              { currency: "CNY", total_balance: "10", granted_balance: "0", topped_up_balance: "10" },
+            ],
+          });
+        }
+        if (url.includes("get_user_summary")) {
+          return jsonResponse({
+            code: 0,
+            data: {
+              normal_wallets: [{ currency: "CNY", balance: "99" }],
+              bonus_wallets: [{ currency: "CNY", balance: "0" }],
+            },
+          });
+        }
+        return jsonResponse({ code: 0, buckets: [{ cost: "1" }] });
+      }),
+    );
+    const preferred = await collectDeepSeek({ apiKey: "sk-test", history: [], now });
+    expect(preferred.card.metrics.find((item) => item.id === "balance")?.value).toBeCloseTo(10);
+
+    stubChrome({ deepseekToken: "user-token" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("socket down");
+      }),
+    );
+    const failed = await collectDeepSeek({ apiKey: "", history: [], now });
+    expect(failed.card.status).toBe("unavailable");
+    expect(failed.card.message ?? "").not.toContain("过期");
+    expect(failed.card.diagnostics?.some((item) => String(item.path).includes("error"))).toBe(true);
+  });
+
+  it("控制台接口未成功且非未授权时提示读取失败，而不是登录过期", async () => {
+    stubChrome({ deepseekToken: "user-token" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("get_user_summary")) {
+          return jsonResponse({ code: 0, data: {} });
+        }
+        return jsonResponse({ code: 1, msg: "busy" });
+      }),
+    );
+    const unparsed = await collectDeepSeek({ apiKey: "", history: [], now });
+    expect(unparsed.card.status).toBe("unavailable");
+    expect(unparsed.card.message).toBe(DEEPSEEK_CONSOLE_FETCH_FAILED_MESSAGE);
+
+    stubChrome({ deepseekToken: "user-token" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("get_user_summary")) {
+          return jsonResponse({ code: 1, msg: "busy" });
+        }
+        return jsonResponse({ code: 1, msg: "busy" });
+      }),
+    );
+    const notOk = await collectDeepSeek({ apiKey: "", history: [], now });
+    expect(notOk.card.status).toBe("unavailable");
+    expect(notOk.card.message).toBe(DEEPSEEK_CONSOLE_FETCH_FAILED_MESSAGE);
   });
 });
 

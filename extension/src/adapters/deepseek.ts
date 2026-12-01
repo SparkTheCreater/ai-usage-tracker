@@ -119,7 +119,7 @@ async function fetchConsoleDeepSeekCost(
   userToken: string,
   now: Date,
   diagnostics: DiagnosticField[],
-): Promise<{ cost?: number; fromConsole: boolean; unauthorized: boolean }> {
+): Promise<{ cost?: number; fromConsole?: boolean; unauthorized: boolean }> {
   let unauthorized = false;
   for (const costUrl of [deepSeekConsoleCostUrl(now), deepSeekConsoleLegacyCostUrl(now)]) {
     try {
@@ -140,7 +140,7 @@ async function fetchConsoleDeepSeekCost(
       diagnostics.push({ path: `${diagnosticName(costUrl)}.error`, value: "request_failed" });
     }
   }
-  return { fromConsole: false, unauthorized };
+  return { unauthorized };
 }
 
 async function collectDeepSeekConsole(
@@ -158,7 +158,7 @@ async function collectDeepSeekConsole(
   return {
     balance: summary.balance,
     cost: cost.cost,
-    costFromConsole: cost.fromConsole,
+    costFromConsole: Boolean(cost.fromConsole),
     unauthorized: summary.unauthorized || cost.unauthorized,
   };
 }
@@ -188,8 +188,8 @@ function deepSeekFailureCard(
 type DeepSeekConsoleUsage = {
   balance?: DeepSeekBalanceInfo;
   cost?: number;
-  costFromConsole: boolean;
-  unauthorized: boolean;
+  costFromConsole?: boolean;
+  unauthorized?: boolean;
 };
 
 async function loadDeepSeekSources(
@@ -199,19 +199,18 @@ async function loadDeepSeekSources(
   diagnostics: DiagnosticField[],
 ): Promise<{ official?: DeepSeekBalanceInfo; consoleUsage: DeepSeekConsoleUsage; balance?: DeepSeekBalanceInfo }> {
   const official = apiKey ? await fetchOfficialDeepSeekBalance(apiKey, diagnostics) : undefined;
-  const consoleUsage = userToken
+  const consoleUsage: DeepSeekConsoleUsage = userToken
     ? await collectDeepSeekConsole(userToken, now, diagnostics)
-    : { costFromConsole: false, unauthorized: false };
-  return { official, consoleUsage, balance: official ?? consoleUsage.balance };
+    : {};
+  return { official, consoleUsage, balance: official || consoleUsage.balance };
 }
 
 function deepSeekSpendEstimate(
-  costFromConsole: boolean,
   balance: DeepSeekBalanceInfo | undefined,
   history: BalanceSnapshot[],
   period: ReturnType<typeof createCalendarMonthPeriod>,
 ) {
-  if (costFromConsole || !balance) {
+  if (!balance) {
     return undefined;
   }
   return estimatePeriodSpend(
@@ -224,7 +223,7 @@ function deepSeekSpendEstimate(
 export async function collectDeepSeek(
   input: DeepSeekCollectInput,
 ): Promise<DeepSeekCollectResult> {
-  const now = input.now ?? new Date();
+  const now = input.now || new Date();
   const period = createCalendarMonthPeriod(now);
   const apiKey = input.apiKey.trim();
   const userToken = await loadDeepseekUserToken();
@@ -257,16 +256,11 @@ export async function collectDeepSeek(
         cost: sources.consoleUsage.cost,
         costFromConsole: sources.consoleUsage.costFromConsole,
         spendSource: sources.consoleUsage.costFromConsole ? "console-session" : undefined,
-        estimate: deepSeekSpendEstimate(
-          sources.consoleUsage.costFromConsole,
-          sources.balance,
-          history,
-          period,
-        ),
+        estimate: deepSeekSpendEstimate(sources.balance, history, period),
         period,
         now,
         consoleUnauthorized: sources.consoleUsage.unauthorized,
-        diagnostics: diagnostics.length > 0 ? diagnostics : undefined,
+        diagnostics,
       }),
       history,
     };
