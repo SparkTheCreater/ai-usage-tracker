@@ -1,15 +1,16 @@
-export function formatYuan(value: number): string {
-  return `¥${value.toLocaleString("zh-CN", {
+function formatFixedMoney(value: number, symbol: string, locale: string): string {
+  return `${symbol}${value.toLocaleString(locale, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
 }
 
+export function formatYuan(value: number): string {
+  return formatFixedMoney(value, "¥", "zh-CN");
+}
+
 export function formatUsd(value: number): string {
-  return `$${value.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+  return formatFixedMoney(value, "$", "en-US");
 }
 
 export function formatPercent(value: number): string {
