@@ -8,6 +8,7 @@ import {
   getShanghaiCalendarMonth,
   getShanghaiDateTime,
   parseTimestamp,
+  periodFromStartEnd,
   shanghaiLocalToDate,
   toShanghaiDateString,
 } from "../src/index.js";
@@ -96,5 +97,33 @@ describe("Asia/Shanghai 周期计算", () => {
     expect(parseTimestamp(1764518400)?.toISOString()).toBe(parseTimestamp(1764518400 * 1000)?.toISOString());
     expect(parseTimestamp("not-a-date")).toBeNull();
     expect(parseTimestamp(undefined)).toBeNull();
+    expect(parseTimestamp(Number.NaN)).toBeNull();
+    expect(parseTimestamp(Number.POSITIVE_INFINITY)).toBeNull();
   });
 });
+
+  it("shanghaiLocalToDate 默认时分秒为 0，并解析恰好 1e12 的毫秒时间戳", () => {
+    expect(shanghaiLocalToDate(2026, 12, 1).toISOString()).toBe("2026-11-30T16:00:00.000Z");
+    expect(parseTimestamp(1e12)?.toISOString()).toBe(new Date(1e12).toISOString());
+    expect(parseTimestamp(1e12 - 1)?.toISOString()).toBe(new Date((1e12 - 1) * 1000).toISOString());
+    expect(parseTimestamp("1764518400")?.toISOString()).toBe(parseTimestamp(1764518400)?.toISOString());
+  });
+
+  it("periodFromStartEnd 使用自定义标签，缺省时自动生成月份标签", () => {
+    const custom = periodFromStartEnd(
+      "2026-12-01T00:00:00+08:00",
+      "2026-12-08T00:00:00+08:00",
+      "subscription-cycle",
+      "自定义周期",
+    );
+    expect(custom?.label).toBe("自定义周期");
+    expect(custom?.kind).toBe("subscription-cycle");
+    const auto = periodFromStartEnd(
+      "2026-12-01T00:00:00+08:00",
+      "2027-01-01T00:00:00+08:00",
+      "calendar-month",
+    );
+    expect(auto?.label).toContain("12月1日");
+    expect(auto?.label).toContain("12月31日");
+    expect(periodFromStartEnd("bad", "2026-12-01", "calendar-month")).toBeUndefined();
+  });

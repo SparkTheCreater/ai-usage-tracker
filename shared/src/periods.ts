@@ -159,7 +159,7 @@ export function createPeriodFromRange(
     end: end.toISOString(),
     timeZone: SHANGHAI_TIMEZONE,
     kind,
-    label: label ?? formatMonthLabel(start, end),
+    label: label || formatMonthLabel(start, end),
   };
 }
 
@@ -171,13 +171,10 @@ function dateFromUnixishNumber(value: number): Date | null {
 }
 
 function dateFromTimestampString(value: string): Date | null {
-  const numeric = Number(value);
-  if (Number.isFinite(numeric) && value.trim() !== "") {
-    if (/^\d+$/.test(value.trim())) {
-      const date = dateFromUnixishNumber(numeric);
-      if (date) {
-        return date;
-      }
+  if (/^\d+$/.test(value.trim())) {
+    const date = dateFromUnixishNumber(Number(value));
+    if (date) {
+      return date;
     }
   }
   const date = new Date(value);
@@ -188,7 +185,7 @@ export function parseTimestamp(value: unknown): Date | null {
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     return value;
   }
-  if (typeof value === "number" && Number.isFinite(value)) {
+  if (typeof value === "number") {
     return dateFromUnixishNumber(value);
   }
   if (typeof value === "string" && value.trim()) {
@@ -208,5 +205,5 @@ export function periodFromStartEnd(
   if (!start || !end) {
     return undefined;
   }
-  return createPeriodFromRange(start, end, kind, fallbackLabel ?? formatMonthLabel(start, end));
+  return createPeriodFromRange(start, end, kind, fallbackLabel || formatMonthLabel(start, end));
 }
