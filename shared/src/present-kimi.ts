@@ -1,5 +1,6 @@
 import { makeCard, notConfiguredCard, withUpdatedAt } from "./cards.js";
 import { usageSourceLabel } from "./present-source.js";
+import { buildSpendMetric } from "./present-spend.js";
 import type {
   BillingPeriod,
   CardStatus,
@@ -97,33 +98,6 @@ function buildMoonshotBalanceMetric(
   };
 }
 
-function buildMoonshotSpendMetric(
-  input: MoonshotPresentationInput,
-  currency: "CNY" | "USD",
-): UsageMetric {
-  const spendNotes: string[] = [];
-  if (input.spendNote) {
-    spendNotes.push(input.spendNote);
-  }
-  const spendSource = usageSourceLabel(input.spendSource);
-  if (spendSource) {
-    spendNotes.push(`来源：${spendSource}`);
-  }
-  if (input.cutoffNote) {
-    spendNotes.push(input.cutoffNote);
-  }
-  return {
-    id: "spend",
-    label: "本月花费",
-    kind: "spend",
-    value: input.spendYuan,
-    unit: currency,
-    estimated: input.spendEstimated || undefined,
-    note: joinedNote(spendNotes),
-    text: input.spendYuan === undefined ? "暂无数据" : undefined,
-  };
-}
-
 export function presentMoonshotUsage(input: MoonshotPresentationInput): ProviderCard {
   const now = input.now ?? new Date();
   const currency = resolveMoonshotCurrency(input);
@@ -143,7 +117,14 @@ export function presentMoonshotUsage(input: MoonshotPresentationInput): Provider
   if (input.balance) {
     metrics.push(buildMoonshotBalanceMetric(input.balance, currency, input.balanceSource));
   }
-  metrics.push(buildMoonshotSpendMetric(input, currency));
+  metrics.push(buildSpendMetric({
+    value: input.spendYuan,
+    currency,
+    estimated: input.spendEstimated,
+    spendNote: input.spendNote,
+    spendSource: input.spendSource,
+    extraNotes: [input.cutoffNote],
+  }));
 
   return withUpdatedAt(
     makeCard("moonshot", {

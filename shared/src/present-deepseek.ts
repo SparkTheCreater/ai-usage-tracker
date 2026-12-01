@@ -1,5 +1,6 @@
 import { makeCard, notConfiguredCard, withUpdatedAt } from "./cards.js";
 import { usageSourceLabel } from "./present-source.js";
+import { buildSpendMetric } from "./present-spend.js";
 import type {
   BillingPeriod,
   CardStatus,
@@ -177,30 +178,6 @@ function buildDeepSeekBalanceMetric(
   };
 }
 
-function buildDeepSeekSpendMetric(
-  spend: DeepSeekSpendState,
-  currency: string,
-): UsageMetric {
-  const spendNotes: string[] = [];
-  if (spend.spendNote) {
-    spendNotes.push(spend.spendNote);
-  }
-  const spendSourceLabel = usageSourceLabel(spend.spendSource);
-  if (spendSourceLabel) {
-    spendNotes.push(`来源：${spendSourceLabel}`);
-  }
-  return {
-    id: "spend",
-    label: "本月花费",
-    kind: "spend",
-    value: spend.spendValue,
-    unit: currency,
-    estimated: spend.estimated || undefined,
-    note: joinedNote(spendNotes),
-    text: spend.spendValue === undefined ? "暂无数据" : undefined,
-  };
-}
-
 export function presentDeepSeekUsage(input: DeepSeekPresentationInput): ProviderCard {
   const now = input.now ?? new Date();
 
@@ -221,7 +198,13 @@ export function presentDeepSeekUsage(input: DeepSeekPresentationInput): Provider
   if (input.balance) {
     metrics.push(buildDeepSeekBalanceMetric(input.balance, input.balanceSource));
   }
-  metrics.push(buildDeepSeekSpendMetric(spend, balanceCurrency(input.balance)));
+  metrics.push(buildSpendMetric({
+    value: spend.spendValue,
+    currency: balanceCurrency(input.balance),
+    estimated: spend.estimated,
+    spendNote: spend.spendNote,
+    spendSource: spend.spendSource,
+  }));
 
   return withUpdatedAt(
     makeCard("deepseek", {
