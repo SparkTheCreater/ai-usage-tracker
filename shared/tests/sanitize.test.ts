@@ -112,4 +112,14 @@ describe("快照脱敏与校验", () => {
       arrCursor = (arrCursor as unknown[])[0];
     }
     expect(arrCursor).toEqual({});
+
+    let deepPrimitive: unknown = "keep-primitive";
+    for (let i = 0; i < 21; i += 1) {
+      deepPrimitive = [deepPrimitive];
+    }
+    let primitiveCursor: unknown = stripForbiddenFields(deepPrimitive);
+    for (let i = 0; i < 21; i += 1) {
+      primitiveCursor = (primitiveCursor as unknown[])[0];
+    }
+    expect(primitiveCursor).toBe("keep-primitive");
   });

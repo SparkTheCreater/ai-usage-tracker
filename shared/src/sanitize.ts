@@ -10,12 +10,22 @@ export function stripForbiddenFields<T>(value: T): T {
   return stripInner(value, 0) as T;
 }
 
+function valueAtDepthLimit(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return [];
+  }
+  if (typeof value === "object") {
+    return {};
+  }
+  return value;
+}
+
 function stripInner(value: unknown, depth: number): unknown {
   if (value === null || value === undefined) {
     return value;
   }
   if (depth > 20) {
-    return Array.isArray(value) ? [] : typeof value === "object" ? {} : value;
+    return valueAtDepthLimit(value);
   }
   if (Array.isArray(value)) {
     return value.map((item) => stripInner(item, depth + 1));
