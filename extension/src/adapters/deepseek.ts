@@ -85,6 +85,142 @@ async function fetchConsoleJson(
   return response;
 }
 
+async function fetchOfficialDeepSeekBalance(
+  apiKey: string,
+  diagnostics: DiagnosticField[],
+): Promise<DeepSeekBalanceInfo | undefined> {
+  const url = "https://api.deepseek.com/user/balance";
+  const balanceRes = await fetchJson(url, { headers: bearerHeaders(apiKey) });
+  recordDiagnostic(diagnostics, url, balanceRes);
+  return balanceRes.ok ? officialBalance(balanceRes.data) : undefined;
+}
+
+async function fetchConsoleDeepSeekBalance(
+  userToken: string,
+  diagnostics: DiagnosticField[],
+): Promise<{ balance?: DeepSeekBalanceInfo; unauthorized: boolean }> {
+  try {
+    const summaryRes = await fetchConsoleJson(DEEPSEEK_CONSOLE_SUMMARY_URL, userToken, diagnostics);
+    const summaryStatus = readDeepSeekConsoleStatus(summaryRes.data, summaryRes.status);
+    if (summaryStatus.unauthorized) {
+      return { unauthorized: true };
+    }
+    if (summaryStatus.ok) {
+      return { balance: parseDeepSeekUserSummary(summaryRes.data), unauthorized: false };
+    }
+    return { unauthorized: false };
+  } catch {
+    diagnostics.push({ path: "console.get_user_summary.error", value: "request_failed" });
+    return { unauthorized: false };
+  }
+}
+
+async function fetchConsoleDeepSeekCost(
+  userToken: string,
+  now: Date,
+  diagnostics: DiagnosticField[],
+): Promise<{ cost?: number; fromConsole: boolean; unauthorized: boolean }> {
+  let unauthorized = false;
+  for (const costUrl of [deepSeekConsoleCostUrl(now), deepSeekConsoleLegacyCostUrl(now)]) {
+    try {
+      const costRes = await fetchConsoleJson(costUrl, userToken, diagnostics);
+      const costStatus = readDeepSeekConsoleStatus(costRes.data, costRes.status);
+      if (costStatus.unauthorized) {
+        unauthorized = true;
+        continue;
+      }
+      if (!costStatus.ok) {
+        continue;
+      }
+      const parsed = parseDeepSeekCost(costRes.data);
+      if (parsed !== undefined) {
+        return { cost: parsed, fromConsole: true, unauthorized };
+      }
+    } catch {
+      diagnostics.push({ path: `${diagnosticName(costUrl)}.error`, value: "request_failed" });
+    }
+  }
+  return { fromConsole: false, unauthorized };
+}
+
+async function collectDeepSeekConsole(
+  userToken: string,
+  now: Date,
+  diagnostics: DiagnosticField[],
+): Promise<{
+  balance?: DeepSeekBalanceInfo;
+  cost?: number;
+  costFromConsole: boolean;
+  unauthorized: boolean;
+}> {
+  const summary = await fetchConsoleDeepSeekBalance(userToken, diagnostics);
+  const cost = await fetchConsoleDeepSeekCost(userToken, now, diagnostics);
+  return {
+    balance: summary.balance,
+    cost: cost.cost,
+    costFromConsole: cost.fromConsole,
+    unauthorized: summary.unauthorized || cost.unauthorized,
+  };
+}
+
+function deepSeekBalanceSource(
+  official?: DeepSeekBalanceInfo,
+  consoleBalance?: DeepSeekBalanceInfo,
+): "official-api" | "console-session" | undefined {
+  return official ? "official-api" : consoleBalance ? "console-session" : undefined;
+}
+
+function deepSeekFailureCard(
+  error: unknown,
+  period: ReturnType<typeof createCalendarMonthPeriod>,
+  diagnostics: DiagnosticField[],
+  now: Date,
+): ProviderCard {
+  return withUpdatedAt(
+    errorCard("deepseek", error instanceof Error ? error.message : "读取 DeepSeek 用量失败", {
+      period,
+      diagnostics,
+    }),
+    now,
+  );
+}
+
+type DeepSeekConsoleUsage = {
+  balance?: DeepSeekBalanceInfo;
+  cost?: number;
+  costFromConsole: boolean;
+  unauthorized: boolean;
+};
+
+async function loadDeepSeekSources(
+  apiKey: string,
+  userToken: string | undefined,
+  now: Date,
+  diagnostics: DiagnosticField[],
+): Promise<{ official?: DeepSeekBalanceInfo; consoleUsage: DeepSeekConsoleUsage; balance?: DeepSeekBalanceInfo }> {
+  const official = apiKey ? await fetchOfficialDeepSeekBalance(apiKey, diagnostics) : undefined;
+  const consoleUsage = userToken
+    ? await collectDeepSeekConsole(userToken, now, diagnostics)
+    : { costFromConsole: false, unauthorized: false };
+  return { official, consoleUsage, balance: official ?? consoleUsage.balance };
+}
+
+function deepSeekSpendEstimate(
+  costFromConsole: boolean,
+  balance: DeepSeekBalanceInfo | undefined,
+  history: BalanceSnapshot[],
+  period: ReturnType<typeof createCalendarMonthPeriod>,
+) {
+  if (costFromConsole || !balance) {
+    return undefined;
+  }
+  return estimatePeriodSpend(
+    history,
+    toShanghaiDateString(new Date(period.start)),
+    toShanghaiDateString(new Date(period.end)),
+  );
+}
+
 export async function collectDeepSeek(
   input: DeepSeekCollectInput,
 ): Promise<DeepSeekCollectResult> {
@@ -108,107 +244,33 @@ export async function collectDeepSeek(
   }
 
   try {
-    let officialBalanceInfo: DeepSeekBalanceInfo | undefined;
-    if (apiKey) {
-      const balanceRes = await fetchJson("https://api.deepseek.com/user/balance", {
-        headers: bearerHeaders(apiKey),
-      });
-      recordDiagnostic(diagnostics, "https://api.deepseek.com/user/balance", balanceRes);
-      if (balanceRes.ok) {
-        officialBalanceInfo = officialBalance(balanceRes.data);
-      }
+    const sources = await loadDeepSeekSources(apiKey, userToken, now, diagnostics);
+    if (sources.balance) {
+      history = upsertDailySnapshot(history, toShanghaiDateString(now), sources.balance.totalBalance);
     }
-
-    let consoleBalance: DeepSeekBalanceInfo | undefined;
-    let consoleCost: number | undefined;
-    let costFromConsole = false;
-    let consoleUnauthorized = false;
-
-    if (userToken) {
-      try {
-        const summaryRes = await fetchConsoleJson(DEEPSEEK_CONSOLE_SUMMARY_URL, userToken, diagnostics);
-        const summaryStatus = readDeepSeekConsoleStatus(summaryRes.data, summaryRes.status);
-        if (summaryStatus.unauthorized) {
-          consoleUnauthorized = true;
-        } else if (summaryStatus.ok) {
-          consoleBalance = parseDeepSeekUserSummary(summaryRes.data);
-        }
-      } catch {
-        diagnostics.push({ path: "console.get_user_summary.error", value: "request_failed" });
-      }
-
-      const costUrls = [deepSeekConsoleCostUrl(now), deepSeekConsoleLegacyCostUrl(now)];
-      for (const costUrl of costUrls) {
-        if (costFromConsole) {
-          break;
-        }
-        try {
-          const costRes = await fetchConsoleJson(costUrl, userToken, diagnostics);
-          const costStatus = readDeepSeekConsoleStatus(costRes.data, costRes.status);
-          if (costStatus.unauthorized) {
-            consoleUnauthorized = true;
-            continue;
-          }
-          if (!costStatus.ok) {
-            continue;
-          }
-          const parsed = parseDeepSeekCost(costRes.data);
-          if (parsed !== undefined) {
-            consoleCost = parsed;
-            costFromConsole = true;
-          }
-        } catch {
-          diagnostics.push({ path: `${diagnosticName(costUrl)}.error`, value: "request_failed" });
-        }
-      }
-    }
-
-    const balance = officialBalanceInfo ?? consoleBalance;
-    const balanceSource = officialBalanceInfo
-      ? "official-api"
-      : consoleBalance
-        ? "console-session"
-        : undefined;
-    if (balance) {
-      history = upsertDailySnapshot(history, toShanghaiDateString(now), balance.totalBalance);
-    }
-
-    const estimate =
-      !costFromConsole && balance
-        ? estimatePeriodSpend(
-            history,
-            toShanghaiDateString(new Date(period.start)),
-            toShanghaiDateString(new Date(period.end)),
-          )
-        : undefined;
-
     return {
       card: presentDeepSeekUsage({
         hasApiKey: Boolean(apiKey),
         hasUserToken: Boolean(userToken),
-        balance,
-        balanceSource,
-        cost: consoleCost,
-        costFromConsole,
-        spendSource: costFromConsole ? "console-session" : undefined,
-        estimate,
+        balance: sources.balance,
+        balanceSource: deepSeekBalanceSource(sources.official, sources.consoleUsage.balance),
+        cost: sources.consoleUsage.cost,
+        costFromConsole: sources.consoleUsage.costFromConsole,
+        spendSource: sources.consoleUsage.costFromConsole ? "console-session" : undefined,
+        estimate: deepSeekSpendEstimate(
+          sources.consoleUsage.costFromConsole,
+          sources.balance,
+          history,
+          period,
+        ),
         period,
         now,
-        consoleUnauthorized,
+        consoleUnauthorized: sources.consoleUsage.unauthorized,
         diagnostics: diagnostics.length > 0 ? diagnostics : undefined,
       }),
       history,
     };
   } catch (error) {
-    return {
-      card: withUpdatedAt(
-        errorCard("deepseek", error instanceof Error ? error.message : "读取 DeepSeek 用量失败", {
-          period,
-          diagnostics,
-        }),
-        now,
-      ),
-      history,
-    };
+    return { card: deepSeekFailureCard(error, period, diagnostics, now), history };
   }
 }
