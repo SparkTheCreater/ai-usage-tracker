@@ -16,6 +16,7 @@ await build({
     popup: "src/popup/popup.ts",
     options: "src/options/options.ts",
     "content-deepseek": "src/content/deepseek.ts",
+    "content-kimi-platform": "src/content/kimi-platform.ts",
   },
   bundle: true,
   outdir: dist,

@@ -1,10 +1,12 @@
 import type { UsageSnapshot } from "@ai-usage-tracker/shared";
 import { collectUsage } from "./collect.js";
 import {
+  clearKimiConsoleSession,
   loadCache,
   loadSettings,
   saveCache,
   saveDeepseekUserToken,
+  saveKimiConsoleSession,
   type ExtensionSettings,
 } from "./storage.js";
 import { pushSnapshotToWidget } from "./sync.js";
@@ -15,7 +17,14 @@ export type BackgroundMessage =
   | { type: "GET_SNAPSHOT" }
   | { type: "REFRESH" }
   | { type: "SETTINGS_UPDATED"; settings?: ExtensionSettings }
-  | { type: "DEEPSEEK_USER_TOKEN"; token: string };
+  | { type: "DEEPSEEK_USER_TOKEN"; token: string }
+  | {
+      type: "KIMI_CONSOLE_SESSION";
+      origin: string;
+      token: string;
+      refreshToken?: string;
+      organizationId?: string;
+    };
 
 async function scheduleAlarm(intervalMinutes?: number): Promise<void> {
   const settings = intervalMinutes
@@ -61,6 +70,20 @@ chrome.runtime.onMessage.addListener((message: BackgroundMessage, _sender, sendR
   void (async () => {
     if (message.type === "DEEPSEEK_USER_TOKEN" && message.token) {
       await saveDeepseekUserToken(message.token);
+      sendResponse({ ok: true });
+      return;
+    }
+    if (message.type === "KIMI_CONSOLE_SESSION") {
+      if (message.token || message.refreshToken) {
+        await saveKimiConsoleSession({
+          origin: message.origin,
+          token: message.token,
+          refreshToken: message.refreshToken,
+          organizationId: message.organizationId,
+        });
+      } else {
+        await clearKimiConsoleSession();
+      }
       sendResponse({ ok: true });
       return;
     }

@@ -1,4 +1,8 @@
-import { type BalanceSnapshot, type UsageSnapshot } from "@ai-usage-tracker/shared";
+import {
+  type BalanceSnapshot,
+  type KimiConsoleSession,
+  type UsageSnapshot,
+} from "@ai-usage-tracker/shared";
 
 export interface ExtensionSettings {
   deepseekApiKey: string;
@@ -114,4 +118,49 @@ export async function loadDeepseekUserToken(): Promise<string | undefined> {
   return typeof local.deepseekUserToken === "string" && local.deepseekUserToken
     ? local.deepseekUserToken
     : undefined;
+}
+
+export type { KimiConsoleSession };
+
+export async function saveKimiConsoleSession(session: KimiConsoleSession): Promise<void> {
+  const payload = {
+    kimiConsoleSession: {
+      origin: session.origin,
+      token: session.token,
+      refreshToken: session.refreshToken,
+      organizationId: session.organizationId,
+    },
+  };
+  const storage = chrome.storage.session ?? chrome.storage.local;
+  await storage.set(payload);
+}
+
+export async function clearKimiConsoleSession(): Promise<void> {
+  const storage = chrome.storage.session ?? chrome.storage.local;
+  await storage.remove("kimiConsoleSession");
+}
+
+export async function loadKimiConsoleSession(): Promise<KimiConsoleSession | undefined> {
+  const read = async (area: chrome.storage.StorageArea): Promise<KimiConsoleSession | undefined> => {
+    const stored = await area.get("kimiConsoleSession");
+    const value = stored.kimiConsoleSession as KimiConsoleSession | undefined;
+    if (value && typeof value.origin === "string" && typeof value.token === "string" && value.token) {
+      return {
+        origin: value.origin,
+        token: value.token,
+        refreshToken: typeof value.refreshToken === "string" && value.refreshToken ? value.refreshToken : undefined,
+        organizationId:
+          typeof value.organizationId === "string" && value.organizationId ? value.organizationId : undefined,
+      };
+    }
+    return undefined;
+  };
+
+  if (chrome.storage.session) {
+    const session = await read(chrome.storage.session);
+    if (session) {
+      return session;
+    }
+  }
+  return read(chrome.storage.local);
 }

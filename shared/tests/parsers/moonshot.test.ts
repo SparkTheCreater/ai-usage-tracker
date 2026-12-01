@@ -1,9 +1,24 @@
 import { describe, expect, it } from "vitest";
 import {
+  currencyForKimiSite,
+  detectKimiPlatformSite,
   isDataNotReady,
   isMoonshotAdminKey,
+  kimiConsoleApiUrl,
+  kimiConsoleSpendCutoff,
+  KimiConsoleAuthError,
+  milliFenToYuan,
+  normalizeKimiLocalStorageValue,
+  officialApiBaseForSite,
+  parseKimiConsoleRefresh,
+  parseKimiConsoleUserInfo,
+  parseKimiOrganizationAccountInfo,
+  parseKimiOrganizationDailyBills,
+  parseKimiOrganizationMonthlyBills,
   parseMoonshotBalance,
   parseMoonshotDailyBills,
+  resolveKimiConsoleMonthSpend,
+  unwrapKimiConsoleData,
 } from "../../src/index.js";
 
 describe("Kimi / Moonshot 解析器", () => {
@@ -53,5 +68,132 @@ describe("Kimi / Moonshot 解析器", () => {
   it("识别企业认证 Admin Key", () => {
     expect(isMoonshotAdminKey("sk-admin-abc")).toBe(true);
     expect(isMoonshotAdminKey("sk-normal")).toBe(false);
+  });
+});
+
+describe("Kimi 开放平台控制台会话解析", () => {
+  it("识别国内站与国际站，避免混用 API 主机", () => {
+    expect(detectKimiPlatformSite("https://platform.kimi.com")).toBe("cn");
+    expect(detectKimiPlatformSite("https://platform.moonshot.cn")).toBe("cn");
+    expect(detectKimiPlatformSite("https://api.moonshot.cn")).toBe("cn");
+    expect(detectKimiPlatformSite("https://platform.kimi.ai")).toBe("intl");
+    expect(detectKimiPlatformSite("https://api.moonshot.ai/v1")).toBe("intl");
+    expect(officialApiBaseForSite("cn")).toBe("https://api.moonshot.cn");
+    expect(officialApiBaseForSite("intl")).toBe("https://api.moonshot.ai");
+    expect(currencyForKimiSite("cn")).toBe("CNY");
+    expect(currencyForKimiSite("intl")).toBe("USD");
+  });
+
+  it("组装已验证的控制台 endpoint 路径", () => {
+    expect(kimiConsoleApiUrl("https://platform.kimi.com", "userInfo")).toBe(
+      "https://platform.kimi.com/api?endpoint=userInfo",
+    );
+    expect(
+      kimiConsoleApiUrl("https://platform.kimi.com", "organizationAccountInfo", { oid: "org-1" }),
+    ).toBe("https://platform.kimi.com/api?endpoint=organizationAccountInfo&oid=org-1");
+  });
+
+  it("解开 localStorage 可能被引号包裹的 token，并解析 refresh 响应", () => {
+    expect(normalizeKimiLocalStorageValue('"tok-abc"')).toBe("tok-abc");
+    expect(normalizeKimiLocalStorageValue("tok-abc")).toBe("tok-abc");
+    expect(normalizeKimiLocalStorageValue("")).toBeUndefined();
+    expect(
+      parseKimiConsoleRefresh({ code: 0, data: { token: "n1", rtoken: "r1" } }),
+    ).toEqual({ token: "n1", refreshToken: "r1" });
+  });
+
+  it("code=401 视为登录失效，不把错误体当成余额", () => {
+    expect(() => unwrapKimiConsoleData({ code: 401, msg: "unauthorized" })).toThrow(
+      KimiConsoleAuthError,
+    );
+  });
+
+  it("从 userInfo 读取组织 ID，并从 organizationAccountInfo 按 1 元 = 100,000 毫分解析余额", () => {
+    expect(
+      parseKimiConsoleUserInfo({
+        code: 0,
+        data: { organizations: [{ organization: { id: "org-88" } }] },
+      }),
+    ).toEqual({ organizationIds: ["org-88"] });
+
+    const account = parseKimiOrganizationAccountInfo({
+      code: 0,
+      data: {
+        cur: 8_000_000,
+        voucher_cur: 650_000,
+        today_consume: 20_000,
+        hold_amount: 0,
+      },
+    });
+    expect(account).toEqual({
+      cashBalance: 80,
+      voucherBalance: 6.5,
+      availableBalance: 86.5,
+      todayConsumeYuan: 0.2,
+      holdAmountYuan: 0,
+    });
+    expect(milliFenToYuan(100_000)).toBe(1);
+  });
+
+  it("缺字段时不编造控制台余额", () => {
+    expect(parseKimiOrganizationAccountInfo({ code: 0, data: { today_consume: 1 } })).toBeUndefined();
+  });
+
+  it("汇总日账单与当月月账单，并在今日未出账时叠加 today_consume", () => {
+    const daily = parseKimiOrganizationDailyBills({
+      code: 0,
+      data: [
+        { date: "2026-12-01", recharge_fee: 1_000_000, voucher_fee: 200_000 },
+        { date: "2026-12-02", recharge_fee: 300_000, voucher_fee: 0 },
+      ],
+    });
+    expect(daily.totalYuan).toBeCloseTo(15);
+    expect(daily.dayCount).toBe(2);
+    expect(daily.dates).toEqual(["2026-12-01", "2026-12-02"]);
+
+    const monthly = parseKimiOrganizationMonthlyBills(
+      {
+        code: 0,
+        data: [
+          { date: "2026-11-01", recharge_fee: 9_000_000, voucher_fee: 0 },
+          { date: "2026-12-01", recharge_fee: 1_200_000, voucher_fee: 300_000 },
+        ],
+      },
+      new Date("2026-12-15T08:00:00+08:00"),
+    );
+    expect(monthly.matched).toBe(true);
+    expect(monthly.totalYuan).toBeCloseTo(15);
+
+    const now = new Date("2026-12-15T08:00:00+08:00");
+    const resolved = resolveKimiConsoleMonthSpend({
+      daily,
+      monthly,
+      todayConsumeYuan: 0.5,
+      now,
+    });
+    expect(resolved.amount).toBeCloseTo(15.5);
+    expect(resolved.note).toContain("今日实时消耗");
+  });
+
+  it("日账单已含今日时不再重复叠加 today_consume，并给出出账截止说明", () => {
+    const now = new Date("2026-12-02T10:00:00+08:00");
+    const daily = parseKimiOrganizationDailyBills({
+      code: 0,
+      data: [{ date: "2026-12-02", recharge_fee: 100_000, voucher_fee: 0 }],
+    });
+    const resolved = resolveKimiConsoleMonthSpend({
+      daily,
+      todayConsumeYuan: 1,
+      now,
+    });
+    expect(resolved.amount).toBeCloseTo(1);
+    expect(resolved.note).toBeUndefined();
+
+    const cutoff = kimiConsoleSpendCutoff(now);
+    expect(cutoff.lastCompleteDate).toBe("2026-12-01");
+    expect(cutoff.note).toContain("07:00");
+    expect(kimiConsoleSpendCutoff(new Date("2026-12-02T06:30:00+08:00")).lastCompleteDate).toBe(
+      "2026-11-30",
+    );
   });
 });

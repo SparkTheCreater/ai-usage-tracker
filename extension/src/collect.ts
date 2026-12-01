@@ -9,7 +9,13 @@ import {
   collectGrokBot,
   collectMoonshot,
 } from "./adapters/index.js";
-import { loadCache, loadSettings, saveCache, type ExtensionSettings } from "./storage.js";
+import {
+  loadCache,
+  loadKimiConsoleSession,
+  loadSettings,
+  saveCache,
+  type ExtensionSettings,
+} from "./storage.js";
 
 export async function collectUsage(
   now: Date = new Date(),
@@ -21,6 +27,7 @@ export async function collectUsage(
   }
 
   const cache = await loadCache();
+  const kimiSession = await loadKimiConsoleSession();
   const [deepseek, moonshot, cursor, grok] = await Promise.all([
     collectDeepSeek({
       apiKey: settings.deepseekApiKey,
@@ -31,6 +38,7 @@ export async function collectUsage(
       apiKey: settings.moonshotApiKey,
       history: cache.moonshotHistory,
       now,
+      session: kimiSession,
     }),
     collectCursor(now),
     collectGrokBot(now),
