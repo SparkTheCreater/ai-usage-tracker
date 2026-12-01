@@ -305,13 +305,194 @@ async function collectFromConsole(
   };
 }
 
+function resolveMoonshotSite(
+  official: OfficialBalanceResult,
+  consoleResult: ConsoleCollectResult,
+  sessionSite?: KimiPlatformSite,
+): KimiPlatformSite | undefined {
+  return official.site ?? (consoleResult.origin ? detectKimiPlatformSite(consoleResult.origin) : sessionSite);
+}
+
+function resolveMoonshotBalanceSource(
+  official: OfficialBalanceResult,
+  consoleResult: ConsoleCollectResult,
+): "official-api" | "console-session" | undefined {
+  return official.balance ? "official-api" : consoleResult.account ? "console-session" : undefined;
+}
+
+type MoonshotSpendState = {
+  spendYuan?: number;
+  spendSource?: "console-session" | "admin-daily-bills" | "balance-estimate";
+  spendEstimated: boolean;
+  spendNote?: string;
+  cutoffNote?: string;
+  messages: string[];
+};
+
+async function spendFromAdminBills(
+  apiKey: string,
+  site: KimiPlatformSite | undefined,
+  startMs: number,
+  endMs: number,
+  now: Date,
+  messages: string[],
+): Promise<Pick<MoonshotSpendState, "spendYuan" | "spendSource" | "cutoffNote">> {
+  const bills = await fetchOfficialDailyBills(apiKey, site ?? "cn", startMs, endMs);
+  if (bills.totalYuan !== undefined) {
+    return {
+      spendYuan: bills.totalYuan,
+      spendSource: "admin-daily-bills",
+      cutoffNote: kimiConsoleSpendCutoff(now).note,
+    };
+  }
+  if (bills.message) {
+    messages.push(bills.message);
+  }
+  return {};
+}
+
+function spendFromBalanceEstimate(
+  history: MoonshotCollectInput["history"],
+  period: ReturnType<typeof createCalendarMonthPeriod>,
+  session: KimiConsoleSession | null | undefined,
+  consoleResult: ConsoleCollectResult,
+  spendNote: string | undefined,
+  messages: string[],
+): Pick<MoonshotSpendState, "spendYuan" | "spendSource" | "spendEstimated" | "spendNote"> {
+  const estimate = estimatePeriodSpend(
+    history,
+    toShanghaiDateString(new Date(period.start)),
+    toShanghaiDateString(new Date(period.end)),
+  );
+  if (!hasSessionToken(session)) {
+    messages.push(
+      "个人 API Key 无法读取官方月消费，请登录开放平台控制台以获取本月花费；目前已用余额快照估算",
+    );
+  } else if (consoleResult.error) {
+    messages.push(consoleResult.error);
+  }
+  if (estimate.warning) {
+    messages.push(estimate.warning);
+  }
+  return {
+    spendYuan: estimate.amount ?? undefined,
+    spendSource: "balance-estimate",
+    spendEstimated: true,
+    spendNote: estimate.warning ?? spendNote,
+  };
+}
+
+function appendMoonshotSourceErrors(
+  messages: string[],
+  official: OfficialBalanceResult,
+  consoleResult: ConsoleCollectResult,
+  spendYuan: number | undefined,
+): void {
+  if (spendYuan === undefined && official.error) {
+    messages.push(official.error);
+  } else if (spendYuan === undefined && consoleResult.error) {
+    messages.push(consoleResult.error);
+  }
+  if (official.error && official.balance === undefined && consoleResult.account) {
+    messages.push(official.error);
+  }
+}
+
+async function resolveMoonshotSpend(input: {
+  apiKey: string;
+  official: OfficialBalanceResult;
+  consoleResult: ConsoleCollectResult;
+  session: KimiConsoleSession | null | undefined;
+  balance: OfficialBalanceResult["balance"] | ConsoleCollectResult["account"];
+  site?: KimiPlatformSite;
+  period: ReturnType<typeof createCalendarMonthPeriod>;
+  history: MoonshotCollectInput["history"];
+  now: Date;
+  startMs: number;
+  endMs: number;
+}): Promise<MoonshotSpendState> {
+  const messages: string[] = [];
+  let spendYuan = input.consoleResult.spendYuan;
+  let spendSource: MoonshotSpendState["spendSource"];
+  let spendEstimated = false;
+  let spendNote = input.consoleResult.spendNote;
+  let cutoffNote: string | undefined;
+
+  if (spendYuan !== undefined) {
+    spendSource = "console-session";
+    cutoffNote = kimiConsoleSpendCutoff(input.now).note;
+  } else if (input.apiKey && isMoonshotAdminKey(input.apiKey)) {
+    const admin = await spendFromAdminBills(
+      input.apiKey,
+      input.site,
+      input.startMs,
+      input.endMs,
+      input.now,
+      messages,
+    );
+    spendYuan = admin.spendYuan;
+    spendSource = admin.spendSource;
+    cutoffNote = admin.cutoffNote;
+  }
+
+  if (spendYuan === undefined && input.balance) {
+    const estimated = spendFromBalanceEstimate(
+      input.history,
+      input.period,
+      input.session,
+      input.consoleResult,
+      spendNote,
+      messages,
+    );
+    spendYuan = estimated.spendYuan;
+    spendSource = estimated.spendSource;
+    spendEstimated = estimated.spendEstimated ?? false;
+    spendNote = estimated.spendNote;
+  } else {
+    appendMoonshotSourceErrors(messages, input.official, input.consoleResult, spendYuan);
+  }
+  return { spendYuan, spendSource, spendEstimated, spendNote, cutoffNote, messages };
+}
+
+async function loadMoonshotSession(
+  input: MoonshotCollectInput,
+): Promise<KimiConsoleSession | null | undefined> {
+  return input.session === undefined ? await loadKimiConsoleSession() : input.session;
+}
+
+async function collectMoonshotSources(
+  apiKey: string,
+  session: KimiConsoleSession | null | undefined,
+  sessionSite: KimiPlatformSite | undefined,
+  startMs: number,
+  endMs: number,
+  now: Date,
+): Promise<{ official: OfficialBalanceResult; consoleResult: ConsoleCollectResult; balance?: MoonshotBalance | KimiConsoleAccount }> {
+  const official = apiKey ? await fetchOfficialBalance(apiKey, sessionSite) : {};
+  const consoleResult = hasSessionToken(session)
+    ? await collectFromConsole(session, startMs, endMs, now)
+    : {};
+  return { official, consoleResult, balance: official.balance ?? consoleResult.account };
+}
+
+function joinedMoonshotMessages(messages: string[]): string | undefined {
+  return messages.length > 0 ? messages.join("。") : undefined;
+}
+
+function moonshotFailureCard(error: unknown, period: ReturnType<typeof createCalendarMonthPeriod>, now: Date): ProviderCard {
+  return withUpdatedAt(
+    errorCard("moonshot", error instanceof Error ? error.message : "读取 Kimi 开放平台用量失败", { period }),
+    now,
+  );
+}
+
 export async function collectMoonshot(input: MoonshotCollectInput): Promise<MoonshotCollectResult> {
   const now = input.now ?? new Date();
   const period = createCalendarMonthPeriod(now);
   const startMs = new Date(period.start).getTime();
   const endMs = new Date(period.end).getTime();
   const apiKey = input.apiKey.trim();
-  const session = input.session === undefined ? await loadKimiConsoleSession() : input.session;
+  const session = await loadMoonshotSession(input);
   let history = input.history;
 
   if (!apiKey && !hasSessionToken(session)) {
@@ -328,80 +509,32 @@ export async function collectMoonshot(input: MoonshotCollectInput): Promise<Moon
 
   try {
     const sessionSite = hasSessionToken(session) ? detectKimiPlatformSite(session.origin) : undefined;
-
-    let official: OfficialBalanceResult = {};
-    if (apiKey) {
-      official = await fetchOfficialBalance(apiKey, sessionSite);
-    }
-
-    let consoleResult: ConsoleCollectResult = {};
-    if (hasSessionToken(session)) {
-      consoleResult = await collectFromConsole(session, startMs, endMs, now);
-    }
-
-    const balance = official.balance ?? consoleResult.account;
-    const site = official.site ?? (consoleResult.origin ? detectKimiPlatformSite(consoleResult.origin) : sessionSite);
-    const balanceSource = official.balance
-      ? "official-api"
-      : consoleResult.account
-        ? "console-session"
-        : undefined;
-
+    const { official, consoleResult, balance } = await collectMoonshotSources(
+      apiKey,
+      session,
+      sessionSite,
+      startMs,
+      endMs,
+      now,
+    );
+    const site = resolveMoonshotSite(official, consoleResult, sessionSite);
+    const balanceSource = resolveMoonshotBalanceSource(official, consoleResult);
     if (balance) {
       history = upsertDailySnapshot(history, toShanghaiDateString(now), balance.availableBalance);
     }
-
-    let spendYuan = consoleResult.spendYuan;
-    let spendSource: "console-session" | "admin-daily-bills" | "balance-estimate" | undefined;
-    let spendEstimated = false;
-    let spendNote = consoleResult.spendNote;
-    let cutoffNote: string | undefined;
-    const messages: string[] = [];
-
-    if (spendYuan !== undefined) {
-      spendSource = "console-session";
-      cutoffNote = kimiConsoleSpendCutoff(now).note;
-    } else if (apiKey && isMoonshotAdminKey(apiKey)) {
-      const bills = await fetchOfficialDailyBills(apiKey, site ?? "cn", startMs, endMs);
-      if (bills.totalYuan !== undefined) {
-        spendYuan = bills.totalYuan;
-        spendSource = "admin-daily-bills";
-        cutoffNote = kimiConsoleSpendCutoff(now).note;
-      } else if (bills.message) {
-        messages.push(bills.message);
-      }
-    }
-
-    if (spendYuan === undefined && balance) {
-      const estimate = estimatePeriodSpend(
-        history,
-        toShanghaiDateString(new Date(period.start)),
-        toShanghaiDateString(new Date(period.end)),
-      );
-      spendEstimated = true;
-      spendYuan = estimate.amount ?? undefined;
-      spendSource = "balance-estimate";
-      spendNote = estimate.warning ?? spendNote;
-      if (!hasSessionToken(session)) {
-        messages.push(
-          "个人 API Key 无法读取官方月消费，请登录开放平台控制台以获取本月花费；目前已用余额快照估算",
-        );
-      } else if (consoleResult.error) {
-        messages.push(consoleResult.error);
-      }
-      if (estimate.warning) {
-        messages.push(estimate.warning);
-      }
-    } else if (spendYuan === undefined && official.error) {
-      messages.push(official.error);
-    } else if (spendYuan === undefined && consoleResult.error) {
-      messages.push(consoleResult.error);
-    }
-
-    if (official.error && official.balance === undefined && consoleResult.account) {
-      messages.push(official.error);
-    }
-
+    const spend = await resolveMoonshotSpend({
+      apiKey,
+      official,
+      consoleResult,
+      session,
+      balance,
+      site,
+      period,
+      history,
+      now,
+      startMs,
+      endMs,
+    });
     return {
       card: presentMoonshotUsage({
         hasApiKey: Boolean(apiKey),
@@ -411,24 +544,16 @@ export async function collectMoonshot(input: MoonshotCollectInput): Promise<Moon
         site,
         balance,
         balanceSource,
-        spendYuan,
-        spendSource,
-        spendEstimated,
-        spendNote,
-        cutoffNote,
-        message: messages.length > 0 ? messages.join("。") : undefined,
+        spendYuan: spend.spendYuan,
+        spendSource: spend.spendSource,
+        spendEstimated: spend.spendEstimated,
+        spendNote: spend.spendNote,
+        cutoffNote: spend.cutoffNote,
+        message: joinedMoonshotMessages(spend.messages),
       }),
       history,
     };
   } catch (error) {
-    return {
-      card: withUpdatedAt(
-        errorCard("moonshot", error instanceof Error ? error.message : "读取 Kimi 开放平台用量失败", {
-          period,
-        }),
-        now,
-      ),
-      history,
-    };
+    return { card: moonshotFailureCard(error, period, now), history };
   }
 }
