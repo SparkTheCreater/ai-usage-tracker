@@ -94,13 +94,8 @@ export function toPercent(value: number | undefined): number | undefined {
   if (value === undefined) {
     return undefined;
   }
-  if (value < 0) {
-    return 0;
-  }
-  if (value <= 1) {
-    return value * 100;
-  }
-  return Math.min(value, 100);
+  const scaled = value <= 1 ? value * 100 : value;
+  return Math.min(100, Math.max(0, scaled));
 }
 
 export function readErrorMessage(payload: unknown, fallback = "请求失败"): string {
@@ -116,7 +111,7 @@ export function readErrorMessage(payload: unknown, fallback = "请求失败"): s
     return message;
   }
   const type = firstString(payload, ["error.type", "type", "code", "error_code"]);
-  return type ?? fallback;
+  return type || fallback;
 }
 
 export function containsToken(haystack: string, token: string): boolean {
