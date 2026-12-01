@@ -74,6 +74,48 @@ function isAuthorized(req: IncomingMessage, token: string): boolean {
   return tokensMatch(token, readHeader(req, SYNC_TOKEN_HEADER));
 }
 
+function handlePairing(req: IncomingMessage, res: ServerResponse, token: string): void {
+  if (req.method === "GET") {
+    send(res, 200, { ok: true, token });
+    return;
+  }
+  send(res, 405, { ok: false, message: "不支持的请求方法" });
+}
+
+async function handleUsagePost(req: IncomingMessage, res: ServerResponse, options: SyncServerOptions): Promise<void> {
+  const raw = await readBody(req);
+  let parsed: unknown;
+  try {
+    parsed = raw ? JSON.parse(raw) : {};
+  } catch {
+    send(res, 400, { ok: false, message: "请求体不是合法 JSON" });
+    return;
+  }
+  const snapshot = sanitizeUsageSnapshot(parsed);
+  if (!snapshot) {
+    send(res, 400, { ok: false, message: "用量快照格式无效" });
+    return;
+  }
+  await options.onSnapshot(snapshot);
+  send(res, 200, { ok: true });
+}
+
+async function handleUsage(req: IncomingMessage, res: ServerResponse, options: SyncServerOptions): Promise<void> {
+  if (!isAuthorized(req, options.token)) {
+    send(res, 401, { ok: false, message: "同步 Token 无效或缺失" });
+    return;
+  }
+  if (req.method === "GET") {
+    send(res, 200, { ok: true, snapshot: options.getSnapshot() });
+    return;
+  }
+  if (req.method === "POST") {
+    await handleUsagePost(req, res, options);
+    return;
+  }
+  send(res, 405, { ok: false, message: "不支持的请求方法" });
+}
+
 async function handle(
   req: IncomingMessage,
   res: ServerResponse,
@@ -92,11 +134,7 @@ async function handle(
   }
 
   if (url.pathname === SYNC_PAIRING_PATH) {
-    if (req.method === "GET") {
-      send(res, 200, { ok: true, token: options.token });
-      return;
-    }
-    send(res, 405, { ok: false, message: "不支持的请求方法" });
+    handlePairing(req, res, options.token);
     return;
   }
 
@@ -105,36 +143,7 @@ async function handle(
     return;
   }
 
-  if (!isAuthorized(req, options.token)) {
-    send(res, 401, { ok: false, message: "同步 Token 无效或缺失" });
-    return;
-  }
-
-  if (req.method === "GET") {
-    send(res, 200, { ok: true, snapshot: options.getSnapshot() });
-    return;
-  }
-
-  if (req.method === "POST") {
-    const raw = await readBody(req);
-    let parsed: unknown;
-    try {
-      parsed = raw ? JSON.parse(raw) : {};
-    } catch {
-      send(res, 400, { ok: false, message: "请求体不是合法 JSON" });
-      return;
-    }
-    const snapshot = sanitizeUsageSnapshot(parsed);
-    if (!snapshot) {
-      send(res, 400, { ok: false, message: "用量快照格式无效" });
-      return;
-    }
-    await options.onSnapshot(snapshot);
-    send(res, 200, { ok: true });
-    return;
-  }
-
-  send(res, 405, { ok: false, message: "不支持的请求方法" });
+  await handleUsage(req, res, options);
 }
 
 export function createSyncServer(options: SyncServerOptions): Promise<SyncServer> {
