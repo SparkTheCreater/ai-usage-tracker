@@ -93,18 +93,37 @@ describe("Cursor 采集", () => {
         return jsonResponse({}, 404);
       }),
     );
+    const fetchMock = vi.mocked(fetch);
     const card = await collectCursor(now);
     expect(card.status).toBe("ok");
     const spend = card.metrics.find((item) => item.id === "on-demand");
     expect(spend?.value).toBeCloseTo(20.29);
+    const getCall = fetchMock.mock.calls.find((call) => String(call[0]).includes("usage-summary"));
+    const postCall = fetchMock.mock.calls.find((call) => String(call[0]).includes("period-usage"));
+    expect(getCall?.[1]?.method).toBe("GET");
+    expect(getCall?.[1]?.body).toBeUndefined();
+    expect(new Headers(getCall?.[1]?.headers).get("Content-Type")).toBeNull();
+    expect(postCall?.[1]?.method).toBe("POST");
+    expect(postCall?.[1]?.body).toBe("{}");
+    expect(new Headers(postCall?.[1]?.headers).get("Content-Type")).toBe("application/json");
   });
 
   it("已连接但响应没有用量字段时不编造数字", async () => {
     stubChrome({ cookie: "session-token" });
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({})));
+    const card = await collectCursor(now);
+    expect(card.status).toBe("unavailable");
+    expect(card.message).toContain("没有可用的用量字段");
+    expect(card.metrics).toEqual([]);
+  });
+
+  it("没有用量但有诊断字段时仍展示卡片，而不是当作未连接", async () => {
+    stubChrome({ cookie: "session-token" });
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ membershipType: "hidden" })));
     const card = await collectCursor(now);
-    expect(["unavailable", "degraded"]).toContain(card.status);
-    expect(card.metrics.every((item) => item.id !== "invented")).toBe(true);
+    expect(card.status).not.toBe("unavailable");
+    expect(card.message ?? "").not.toContain("没有可用的用量字段");
+    expect(card.diagnostics?.length).toBeGreaterThan(0);
   });
 
   it("请求抛出异常时返回错误卡片", async () => {
