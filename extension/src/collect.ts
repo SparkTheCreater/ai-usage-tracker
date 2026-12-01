@@ -21,7 +21,7 @@ export async function collectUsage(
   now: Date = new Date(),
   settingsOverride?: ExtensionSettings,
 ): Promise<UsageSnapshot> {
-  const settings = settingsOverride ?? (await loadSettings());
+  const settings = settingsOverride || (await loadSettings());
   if (settings.demoMode) {
     return generateDemoSnapshot(now);
   }

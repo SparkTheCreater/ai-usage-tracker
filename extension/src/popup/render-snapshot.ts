@@ -24,7 +24,7 @@ export interface PopupViewElements {
 
 export function renderPopupSnapshot(elements: PopupViewElements, payload: SnapshotPayload): void {
   const snapshot = payload.snapshot;
-  elements.cardsEl.innerHTML = renderCompactSheetHtml(snapshot?.cards ?? []);
+  elements.cardsEl.innerHTML = renderCompactSheetHtml(snapshot?.cards || []);
   elements.updatedEl.textContent = snapshot?.generatedAt
     ? formatCompactDateTime(new Date(snapshot.generatedAt))
     : "";

@@ -127,7 +127,7 @@ describe("后台消息与刷新", () => {
     expect(alarms.clear).toHaveBeenCalled();
     expect(alarms.create).toHaveBeenCalledWith(
       "ai-usage-refresh",
-      expect.objectContaining({ periodInMinutes: 30 }),
+      expect.objectContaining({ periodInMinutes: 30, delayInMinutes: 1 }),
     );
     expect(local.store.lastSnapshot.cards).toHaveLength(4);
   });

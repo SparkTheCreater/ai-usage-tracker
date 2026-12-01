@@ -9,7 +9,7 @@ function readToken(): string | undefined {
 }
 
 function report(): void {
-  const token = readToken() ?? "";
+  const token = readToken() || "";
   void chrome.runtime.sendMessage({ type: "DEEPSEEK_USER_TOKEN", token });
 }
 

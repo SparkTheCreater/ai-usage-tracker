@@ -56,3 +56,25 @@ describe("控制台内容脚本", () => {
     });
   });
 });
+
+  it("没有 token 时仍上报空字符串，不把字段丢掉", async () => {
+    const sendMessage = vi.fn(async () => ({ ok: true }));
+    vi.stubGlobal("chrome", { runtime: { sendMessage } });
+    vi.stubGlobal("localStorage", { getItem: vi.fn(() => null) });
+    vi.stubGlobal("location", { origin: "https://platform.moonshot.cn" });
+    vi.stubGlobal("window", { addEventListener: vi.fn() });
+
+    await import("../src/content/deepseek.js");
+    expect(sendMessage).toHaveBeenCalledWith({ type: "DEEPSEEK_USER_TOKEN", token: "" });
+
+    sendMessage.mockClear();
+    vi.resetModules();
+    await import("../src/content/kimi-platform.js");
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: "KIMI_CONSOLE_SESSION",
+      origin: "https://platform.moonshot.cn",
+      token: "",
+      refreshToken: undefined,
+      organizationId: undefined,
+    });
+  });

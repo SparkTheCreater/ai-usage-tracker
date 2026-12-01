@@ -18,8 +18,8 @@ describe("弹窗快照渲染", () => {
     const els = elements();
     const snapshot = generateDemoSnapshot(now);
     renderPopupSnapshot(els, { snapshot, lastSyncOk: true });
-    expect(els.cardsEl.innerHTML).toContain("DeepSeek");
-    expect(els.cardsEl.innerHTML).toContain("Grok Bot");
+    expect(els.cardsEl.innerHTML).toContain("¥47.32");
+    expect(els.cardsEl.innerHTML).toContain("71%");
     expect(els.updatedEl.textContent).toContain("12/1");
     expect(els.syncEl.classList.contains("ok")).toBe(true);
     expect(els.syncEl.title).toBe("已同步");

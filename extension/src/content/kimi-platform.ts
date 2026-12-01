@@ -9,7 +9,7 @@ function readLocal(key: string): string | undefined {
 }
 
 function report(): void {
-  const token = readLocal("token") ?? "";
+  const token = readLocal("token") || "";
   const refreshToken = readLocal("rtoken");
   const organizationId = readLocal("currentOrganizationId");
   void chrome.runtime.sendMessage({

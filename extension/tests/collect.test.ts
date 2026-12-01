@@ -68,3 +68,14 @@ describe("汇总采集", () => {
     expect(local.store.moonshotHistory).toEqual([]);
   });
 });
+
+  it("未传入覆盖配置时从存储加载设置", async () => {
+    const local = storageArea({ demoMode: true, refreshIntervalMinutes: 15 });
+    vi.stubGlobal("chrome", { storage: { local, session: undefined } });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const snapshot = await collectUsage(now);
+    expect(snapshot.demo).toBe(true);
+    expect(snapshot.cards).toHaveLength(4);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
