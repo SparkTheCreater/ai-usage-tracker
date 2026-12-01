@@ -10,15 +10,19 @@ const {
   ipcHandlers,
   appListeners,
   lastWindow,
+  lastWindowOptions,
   lastTray,
   Menu,
   clipboard,
+  nativeImage,
   BrowserWindow,
 } = vi.hoisted(() => {
   const ipcHandlers: Record<string, (...args: unknown[]) => unknown> = {};
   const appListeners: Record<string, Array<(...args: unknown[]) => unknown>> = {};
   const lastWindow: { current: FakeWindow | null } = { current: null };
+  const lastWindowOptions: { current: Record<string, unknown> | null } = { current: null };
   const lastTray: { current: FakeTray | null } = { current: null };
+  const nativeImage = { createFromPath: vi.fn(() => ({ id: "icon" })) };
 
   class FakeWindow {
     webContents = { send: vi.fn() };
@@ -74,11 +78,24 @@ const {
     ipcHandlers,
     appListeners,
     lastWindow,
+    lastWindowOptions,
     lastTray,
     Menu,
     clipboard,
+    nativeImage,
     BrowserWindow: FakeWindow,
     FakeTray,
+  };
+});
+
+const { existsSyncMock } = vi.hoisted(() => ({ existsSyncMock: vi.fn() }));
+
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  existsSyncMock.mockImplementation(actual.existsSync);
+  return {
+    ...actual,
+    existsSync: ((...args: Parameters<typeof actual.existsSync>) => existsSyncMock(...args)) as typeof actual.existsSync,
   };
 });
 
@@ -101,7 +118,7 @@ vi.mock("electron", () => {
       constructor(options: unknown) {
         super();
         lastWindow.current = this as never;
-        void options;
+        lastWindowOptions.current = options as Record<string, unknown>;
       }
     },
     Menu,
@@ -112,9 +129,7 @@ vi.mock("electron", () => {
         ipcHandlers[name] = fn;
       }),
     },
-    nativeImage: {
-      createFromPath: vi.fn(() => ({ id: "icon" })),
-    },
+    nativeImage,
   };
 });
 
@@ -123,11 +138,11 @@ vi.mock("../src/sync-server.js", () => ({
 }));
 
 afterEach(async () => {
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await new Promise((resolve) => setTimeout(resolve, 200));
   vi.resetModules();
   vi.clearAllMocks();
   lastWindow.current = null;
-  lastTray.current = null;
+  lastWindowOptions.current = null;
   for (const key of Object.keys(ipcHandlers)) {
     delete ipcHandlers[key];
   }
@@ -162,7 +177,19 @@ describe("桌面主进程", () => {
     await boot();
     expect(app.setName).toHaveBeenCalledWith("ai-usage-tracker");
     expect(lastWindow.current).toBeTruthy();
-    expect(lastWindow.current?.setAlwaysOnTop).toHaveBeenCalled();
+    expect(lastWindowOptions.current).toMatchObject({
+      frame: false,
+      transparent: true,
+      resizable: false,
+      show: false,
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    });
+    expect(lastWindow.current?.setAlwaysOnTop).toHaveBeenCalledWith(true, "floating");
+    expect(lastWindow.current?.setSkipTaskbar).toHaveBeenCalledWith(false);
     expect(lastWindow.current?.show).toHaveBeenCalled();
     expect(lastTray.current?.setToolTip).toHaveBeenCalledWith("AI 用量追踪");
 
@@ -178,10 +205,14 @@ describe("桌面主进程", () => {
     expect(lastWindow.current?.setOpacity).toHaveBeenCalledWith(0.5);
 
     const onTop = await ipcHandlers["widget:toggle-always-on-top"]();
-    expect(typeof onTop).toBe("boolean");
+    expect(onTop).toBe(false);
     const pinned = await ipcHandlers["widget:toggle-pin-to-desktop"]();
     expect(pinned).toBe(true);
+    expect(lastWindow.current?.setAlwaysOnTop).toHaveBeenCalledWith(false);
     expect(lastWindow.current?.setSkipTaskbar).toHaveBeenCalledWith(true);
+    const pinnedState = await ipcHandlers["widget:get-state"]();
+    expect(pinnedState.config.alwaysOnTop).toBe(false);
+    expect(pinnedState.config.pinToDesktop).toBe(true);
     await ipcHandlers["widget:hide"]();
     expect(lastWindow.current?.hide).toHaveBeenCalled();
 
@@ -191,7 +222,9 @@ describe("桌面主进程", () => {
     expect(lastWindow.current?.hide).toHaveBeenCalled();
 
     lastWindow.current?.listeners.moved?.[0]?.();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    lastWindow.current?.listeners.resized?.[0]?.();
+    await new Promise((resolve) => setTimeout(resolve, 100));
 
     lastTray.current?.listeners.click?.[0]?.();
     expect(lastWindow.current?.hide).toHaveBeenCalled();
@@ -213,12 +246,13 @@ describe("桌面主进程", () => {
     expect(app.quit).toHaveBeenCalled();
 
     const server = await createSyncServer.mock.results[0]?.value;
-    appListeners["before-quit"]?.[0]?.();
-    expect(server.close).toHaveBeenCalled();
+    template.find((item) => item.label === "退出")?.click?.();
+    expect(app.quit).toHaveBeenCalled();
     const closeAfterQuit = { preventDefault: vi.fn() };
     lastWindow.current?.listeners.close?.[0]?.(closeAfterQuit);
     expect(closeAfterQuit.preventDefault).not.toHaveBeenCalled();
-    template.find((item) => item.label === "退出")?.click?.();
+    appListeners["before-quit"]?.[0]?.();
+    expect(server.close).toHaveBeenCalled();
   });
 
   it("同步服务启动失败时把错误写入状态，不中断窗口", async () => {
@@ -228,5 +262,93 @@ describe("桌面主进程", () => {
     expect(state.lastError).toContain("无法监听本机 47891 端口");
     expect(state.lastError).toContain("EADDRINUSE");
     expect(lastWindow.current).toBeTruthy();
+  });
+
+  it("无窗口时 IPC 操作不能抛错，推送快照会写入状态", async () => {
+    const userDataDir = await mkdtemp(join(tmpdir(), "ai-usage-main-"));
+    const appDataDir = await mkdtemp(join(tmpdir(), "ai-usage-app-"));
+    app.getPath.mockImplementation((name: string) => (name === "appData" ? appDataDir : userDataDir));
+    let resolveServer!: (value: unknown) => void;
+    const close = vi.fn(async () => undefined);
+    let capturedOnSnapshot: ((snapshot: unknown) => Promise<void>) | undefined;
+    createSyncServer.mockImplementation(async (options: { onSnapshot: (snapshot: unknown) => Promise<void> }) => {
+      capturedOnSnapshot = options.onSnapshot;
+      return await new Promise((resolve) => {
+        resolveServer = resolve;
+      });
+    });
+    const pending = import("../src/main.js");
+    await vi.waitFor(() => {
+      expect(ipcHandlers["widget:get-state"]).toBeTypeOf("function");
+    });
+    expect(lastWindow.current).toBeNull();
+    await expect(ipcHandlers["widget:set-opacity"]({}, 0.6)).resolves.toBe(0.6);
+    expect(ipcHandlers["widget:hide"]()).toBeUndefined();
+    await expect(ipcHandlers["widget:toggle-pin-to-desktop"]()).resolves.toBe(true);
+    const pinnedBeforeWindow = await ipcHandlers["widget:get-state"]();
+    expect(pinnedBeforeWindow.config.pinToDesktop).toBe(true);
+    expect(pinnedBeforeWindow.config.alwaysOnTop).toBe(false);
+    await expect(ipcHandlers["widget:toggle-always-on-top"]()).resolves.toBeTypeOf("boolean");
+    resolveServer({
+      host: "127.0.0.1",
+      port: 47891,
+      url: "http://127.0.0.1:47891",
+      close,
+    });
+    await pending;
+    await vi.waitFor(() => {
+      expect(lastWindow.current).toBeTruthy();
+    });
+    const snapshot = generateDemoSnapshot(new Date("2026-12-01T08:00:00.000Z"));
+    await capturedOnSnapshot?.(snapshot);
+    const state = await ipcHandlers["widget:get-state"]();
+    expect(state.snapshot?.generatedAt).toBe(snapshot.generatedAt);
+    expect(lastWindow.current?.webContents.send).toHaveBeenCalledWith(
+      "widget:state",
+      expect.objectContaining({ snapshot: expect.objectContaining({ generatedAt: snapshot.generatedAt }) }),
+    );
+  });
+
+  it("同步服务抛出非 Error 时使用通用错误文案；抢不到单实例锁则直接退出", async () => {
+    const userDataDir = await mkdtemp(join(tmpdir(), "ai-usage-main-"));
+    const appDataDir = await mkdtemp(join(tmpdir(), "ai-usage-app-"));
+    app.getPath.mockImplementation((name: string) => (name === "appData" ? appDataDir : userDataDir));
+    createSyncServer.mockRejectedValue("boom");
+    await import("../src/main.js");
+    await vi.waitFor(() => {
+      expect(ipcHandlers["widget:get-state"]).toBeTypeOf("function");
+    });
+    const state = await ipcHandlers["widget:get-state"]();
+    expect(state.serverUrl).toBe("");
+    expect(state.lastError).toBe("无法启动本机同步服务");
+    expect(lastWindow.current).toBeTruthy();
+
+    vi.resetModules();
+    for (const key of Object.keys(ipcHandlers)) {
+      delete ipcHandlers[key];
+    }
+    lastWindow.current = null;
+    app.requestSingleInstanceLock.mockReturnValueOnce(false);
+    createSyncServer.mockClear();
+    await import("../src/main.js");
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(app.quit).toHaveBeenCalled();
+    expect(lastWindow.current).toBeNull();
+    expect(ipcHandlers["widget:get-state"]).toBeUndefined();
+  });
+
+  it("在 Windows 上设置 AppUserModelId，找不到图标时回退到第一候选路径", async () => {
+    existsSyncMock.mockReturnValue(false);
+    const original = process.platform;
+    Object.defineProperty(process, "platform", { configurable: true, value: "win32" });
+    try {
+      await boot();
+      expect(app.setAppUserModelId).toHaveBeenCalledWith("com.ai-usage-tracker.widget");
+      const icon = nativeImage.createFromPath.mock.calls[0]?.[0] as string;
+      expect(icon.endsWith(join("src", "icons", "icon32.png"))).toBe(true);
+      expect(icon.includes(join("..", "icons"))).toBe(false);
+    } finally {
+      Object.defineProperty(process, "platform", { configurable: true, value: original });
+    }
   });
 });

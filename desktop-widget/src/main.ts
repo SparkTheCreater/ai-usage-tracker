@@ -36,7 +36,7 @@ function iconPath(name: string): string {
     join(resolveDirname(), "..", "icons", name),
     join(resolveDirname(), "..", "..", "extension", "icons", name),
   ];
-  return candidates.find((path) => existsSync(path)) ?? candidates[0]!;
+  return candidates.find((path) => existsSync(path)) || candidates[0]!;
 }
 
 function loadIcon(): NativeImage {
@@ -59,7 +59,7 @@ function publicState(): WidgetState {
       alwaysOnTop: config.alwaysOnTop,
       pinToDesktop: config.pinToDesktop,
     },
-    serverUrl: server?.url ?? "",
+    serverUrl: server?.url || "",
     lastError,
   };
 }
@@ -138,13 +138,13 @@ function rebuildTrayMenu(): void {
       {
         label: "显示小组件",
         click: () => {
-          mainWindow?.show();
-          mainWindow?.focus();
+          mainWindow!.show();
+          mainWindow!.focus();
         },
       },
       {
         label: "隐藏小组件",
-        click: () => mainWindow?.hide(),
+        click: () => mainWindow!.hide(),
       },
       { type: "separator" },
       {
@@ -167,14 +167,11 @@ function createTray(): void {
   tray = new Tray(loadIcon());
   tray.setToolTip("AI 用量追踪");
   tray.on("click", () => {
-    if (!mainWindow) {
-      return;
-    }
-    if (mainWindow.isVisible()) {
-      mainWindow.hide();
+    if (mainWindow!.isVisible()) {
+      mainWindow!.hide();
     } else {
-      mainWindow.show();
-      mainWindow.focus();
+      mainWindow!.show();
+      mainWindow!.focus();
     }
   });
   rebuildTrayMenu();
