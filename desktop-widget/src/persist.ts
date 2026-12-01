@@ -102,30 +102,35 @@ export async function migrateLegacyUserData(
   return { migrated: copied.length > 0, copied };
 }
 
+function readSyncToken(source: Record<string, unknown>, fallbackToken?: string): string {
+  return typeof source.syncToken === "string" && source.syncToken.trim()
+    ? source.syncToken.trim()
+    : fallbackToken ?? generateSyncToken();
+}
+
+function readWindowBounds(bounds: unknown): WindowBounds | undefined {
+  if (!(bounds && typeof bounds === "object")) {
+    return undefined;
+  }
+  const item = bounds as Record<string, unknown>;
+  const x = Number(item.x);
+  const y = Number(item.y);
+  const width = Number(item.width);
+  const height = Number(item.height);
+  if ([x, y, width, height].every((value) => Number.isFinite(value))) {
+    return { x, y, width, height };
+  }
+  return undefined;
+}
+
 export function normalizeConfig(raw: unknown, fallbackToken?: string): WidgetConfig {
   const source = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
-  const token =
-    typeof source.syncToken === "string" && source.syncToken.trim()
-      ? source.syncToken.trim()
-      : fallbackToken ?? generateSyncToken();
-  const bounds = source.windowBounds;
-  let windowBounds: WindowBounds | undefined;
-  if (bounds && typeof bounds === "object") {
-    const item = bounds as Record<string, unknown>;
-    const x = Number(item.x);
-    const y = Number(item.y);
-    const width = Number(item.width);
-    const height = Number(item.height);
-    if ([x, y, width, height].every((value) => Number.isFinite(value))) {
-      windowBounds = { x, y, width, height };
-    }
-  }
   return {
-    syncToken: token,
+    syncToken: readSyncToken(source, fallbackToken),
     opacity: clampOpacity(Number(source.opacity)),
     alwaysOnTop: source.alwaysOnTop !== false && source.pinToDesktop !== true,
     pinToDesktop: source.pinToDesktop === true,
-    windowBounds,
+    windowBounds: readWindowBounds(source.windowBounds),
   };
 }
 
