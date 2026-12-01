@@ -126,3 +126,7 @@ The widget reports that it cannot listen on that port. Close the process that is
 ## Development
 
 Parsers and period math in `shared` are pure functions and are covered by unit tests. The desktop app keeps the sync server and local persistence in separate modules, so they can be tested on a Linux machine without a display. Extension adapters swallow a single-provider failure so one broken API does not blank the other cards.
+
+## License
+
+MIT
