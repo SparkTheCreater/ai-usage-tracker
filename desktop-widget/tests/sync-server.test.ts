@@ -141,3 +141,13 @@ describe("本机同步服务", () => {
     });
   });
 });
+
+  it("未知路径返回 404，不泄露 Token", async () => {
+    await withServer(async ({ url, token }) => {
+      const response = await fetch(`${url}/not-a-route`);
+      expect(response.status).toBe(404);
+      const body = await response.json();
+      expect(body.ok).toBe(false);
+      expect(JSON.stringify(body)).not.toContain(token);
+    });
+  });
