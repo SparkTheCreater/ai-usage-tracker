@@ -46,9 +46,10 @@ function resolveMoonshotCurrency(input: MoonshotPresentationInput): "CNY" | "USD
 }
 
 function presentMoonshotMissingUsage(input: MoonshotPresentationInput, now: Date): ProviderCard {
-  const message = input.hasConsoleSession
+  const fallback = input.hasConsoleSession
     ? "已检测到开放平台登录，但未能读取余额或本月花费。请重新打开并登录 platform.kimi.com 或 platform.moonshot.cn（国际站为 platform.kimi.ai）后再刷新。"
     : "已配置 API Key，但未能读取余额。本月花费需登录开放平台控制台后才能拉取。";
+  const message = input.message || fallback;
   return withUpdatedAt(
     makeCard("moonshot", {
       status: "unavailable",

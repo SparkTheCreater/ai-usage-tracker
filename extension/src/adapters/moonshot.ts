@@ -61,13 +61,8 @@ function hasSessionToken(session?: KimiConsoleSession | null): session is KimiCo
 }
 
 function officialBalanceSiteOrder(preferredSite?: KimiPlatformSite): KimiPlatformSite[] {
-  const order: KimiPlatformSite[] =
-    preferredSite === "intl" ? ["intl", "cn"] : preferredSite === "cn" ? ["cn"] : ["cn", "intl"];
   // 有控制台登录站点时，只打对应官方 API，避免国内/国际 Key 混用导致 401。
-  if (preferredSite) {
-    order.splice(0, order.length, preferredSite);
-  }
-  return order;
+  return preferredSite ? [preferredSite] : ["cn", "intl"];
 }
 
 function officialBalanceFailure(
@@ -111,11 +106,11 @@ async function fetchOfficialBalance(
 
 async function fetchOfficialDailyBills(
   apiKey: string,
-  site: KimiPlatformSite,
+  site: KimiPlatformSite | undefined,
   startMs: number,
   endMs: number,
 ): Promise<{ totalYuan?: number; message?: string }> {
-  const base = officialApiBaseForSite(site);
+  const base = officialApiBaseForSite(site === "intl" ? "intl" : "cn");
   const response = await fetchJson(
     `${base}/v1/admin/organizations/billings/daily_bills?start=${startMs}&end=${endMs}`,
     { headers: bearerHeaders(apiKey) },
@@ -131,32 +126,31 @@ async function fetchOfficialDailyBills(
 }
 
 function isConsoleUnauthorized(response: JsonResponse): boolean {
-  return (
-    response.status === 401 ||
-    response.status === 403 ||
-    (typeof response.data === "object" &&
-      response.data !== null &&
-      "code" in response.data &&
-      Number((response.data as { code?: unknown }).code) === 401)
-  );
+  if (response.status === 401 || response.status === 403) {
+    return true;
+  }
+  const data = response.data;
+  if (!data || typeof data !== "object") {
+    return false;
+  }
+  return "code" in data && Number((data as { code?: unknown }).code) === 401;
 }
 
 async function refreshConsoleSession(
   session: KimiConsoleSession,
   origin: string,
 ): Promise<boolean> {
-  const refresh = await fetchJson(kimiConsoleApiUrl(origin, "refreshToken"), {
-    headers: {
-      "Msh-Authorization": session.refreshToken ?? "",
-      Accept: "application/json",
-    },
-  });
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (session.refreshToken) {
+    headers["Msh-Authorization"] = session.refreshToken;
+  }
+  const refresh = await fetchJson(kimiConsoleApiUrl(origin, "refreshToken"), { headers });
   const tokens = parseKimiConsoleRefresh(refresh.data);
   if (!tokens.token) {
     return false;
   }
   session.token = tokens.token;
-  session.refreshToken = tokens.refreshToken ?? session.refreshToken;
+  session.refreshToken = tokens.refreshToken || session.refreshToken;
   session.origin = origin;
   await saveKimiConsoleSession(session);
   return true;
@@ -300,7 +294,7 @@ async function collectFromConsole(
 
   return {
     error:
-      lastError ??
+      lastError ||
       "请先打开并登录 platform.kimi.com 或 platform.moonshot.cn（国际站为 platform.kimi.ai）",
   };
 }
@@ -310,7 +304,10 @@ function resolveMoonshotSite(
   consoleResult: ConsoleCollectResult,
   sessionSite?: KimiPlatformSite,
 ): KimiPlatformSite | undefined {
-  return official.site ?? (consoleResult.origin ? detectKimiPlatformSite(consoleResult.origin) : sessionSite);
+  if (official.site) {
+    return official.site;
+  }
+  return consoleResult.origin ? detectKimiPlatformSite(consoleResult.origin) : sessionSite;
 }
 
 function resolveMoonshotBalanceSource(
@@ -337,7 +334,7 @@ async function spendFromAdminBills(
   now: Date,
   messages: string[],
 ): Promise<Pick<MoonshotSpendState, "spendYuan" | "spendSource" | "cutoffNote">> {
-  const bills = await fetchOfficialDailyBills(apiKey, site ?? "cn", startMs, endMs);
+  const bills = await fetchOfficialDailyBills(apiKey, site, startMs, endMs);
   if (bills.totalYuan !== undefined) {
     return {
       spendYuan: bills.totalYuan,
@@ -356,7 +353,6 @@ function spendFromBalanceEstimate(
   period: ReturnType<typeof createCalendarMonthPeriod>,
   session: KimiConsoleSession | null | undefined,
   consoleResult: ConsoleCollectResult,
-  spendNote: string | undefined,
   messages: string[],
 ): Pick<MoonshotSpendState, "spendYuan" | "spendSource" | "spendEstimated" | "spendNote"> {
   const estimate = estimatePeriodSpend(
@@ -378,7 +374,7 @@ function spendFromBalanceEstimate(
     spendYuan: estimate.amount ?? undefined,
     spendSource: "balance-estimate",
     spendEstimated: true,
-    spendNote: estimate.warning ?? spendNote,
+    spendNote: estimate.warning,
   };
 }
 
@@ -388,13 +384,12 @@ function appendMoonshotSourceErrors(
   consoleResult: ConsoleCollectResult,
   spendYuan: number | undefined,
 ): void {
-  if (spendYuan === undefined && official.error) {
-    messages.push(official.error);
+  if (official.error) {
+    if (spendYuan === undefined || (!official.balance && consoleResult.account)) {
+      messages.push(official.error);
+    }
   } else if (spendYuan === undefined && consoleResult.error) {
     messages.push(consoleResult.error);
-  }
-  if (official.error && official.balance === undefined && consoleResult.account) {
-    messages.push(official.error);
   }
 }
 
@@ -441,12 +436,11 @@ async function resolveMoonshotSpend(input: {
       input.period,
       input.session,
       input.consoleResult,
-      spendNote,
       messages,
     );
     spendYuan = estimated.spendYuan;
     spendSource = estimated.spendSource;
-    spendEstimated = estimated.spendEstimated ?? false;
+    spendEstimated = estimated.spendEstimated;
     spendNote = estimated.spendNote;
   } else {
     appendMoonshotSourceErrors(messages, input.official, input.consoleResult, spendYuan);
@@ -472,11 +466,11 @@ async function collectMoonshotSources(
   const consoleResult = hasSessionToken(session)
     ? await collectFromConsole(session, startMs, endMs, now)
     : {};
-  return { official, consoleResult, balance: official.balance ?? consoleResult.account };
+  return { official, consoleResult, balance: official.balance || consoleResult.account };
 }
 
 function joinedMoonshotMessages(messages: string[]): string | undefined {
-  return messages.length > 0 ? messages.join("。") : undefined;
+  return messages.join("。") || undefined;
 }
 
 function moonshotFailureCard(error: unknown, period: ReturnType<typeof createCalendarMonthPeriod>, now: Date): ProviderCard {
@@ -487,7 +481,7 @@ function moonshotFailureCard(error: unknown, period: ReturnType<typeof createCal
 }
 
 export async function collectMoonshot(input: MoonshotCollectInput): Promise<MoonshotCollectResult> {
-  const now = input.now ?? new Date();
+  const now = input.now === undefined ? new Date() : input.now;
   const period = createCalendarMonthPeriod(now);
   const startMs = new Date(period.start).getTime();
   const endMs = new Date(period.end).getTime();

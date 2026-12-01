@@ -97,6 +97,19 @@ describe("Kimi / Moonshot 开放平台展示与免 Key 降级", () => {
     expect(card.message).toContain("platform.kimi.com");
     expect(card.message).toContain("未能读取");
   });
+
+  it("无余额无花费时优先展示采集给出的具体原因", () => {
+    const card = presentMoonshotUsage({
+      hasApiKey: false,
+      hasConsoleSession: true,
+      period,
+      now,
+      message: "开放平台控制台暂时不可用，请稍后重试",
+    });
+    expect(card.status).toBe("unavailable");
+    expect(card.metrics).toEqual([]);
+    expect(card.message).toBe("开放平台控制台暂时不可用，请稍后重试");
+  });
 });
 
   it("只有 API Key 但读不到数据时提示登录控制台，不编造数字", () => {

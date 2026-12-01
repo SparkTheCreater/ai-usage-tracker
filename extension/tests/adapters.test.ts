@@ -496,15 +496,38 @@ describe("Kimi 开放平台采集", () => {
         return jsonResponse({ code: 0, data: [] });
       }),
     );
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("endpoint=userInfo")) {
+          return jsonResponse({ code: 0, data: { organizations: [{ id: "org-1" }] } });
+        }
+        if (url.includes("endpoint=organizationAccountInfo")) {
+          return jsonResponse({ code: 0, data: { cur: 8_764_000, voucher_cur: 0 } });
+        }
+        if (url.includes("endpoint=organizationDailyBills")) {
+          return jsonResponse({
+            code: 0,
+            data: [{ date: "2026-12-01", recharge_fee: 159_000, voucher_fee: 0 }],
+          });
+        }
+        return jsonResponse({ code: 0, data: [] });
+      });
+    vi.stubGlobal("fetch", fetchMock);
     const result = await collectMoonshot({
       apiKey: "",
       history: [],
       now,
-      session: { origin: "https://platform.moonshot.cn", token: "console-token" },
+      session: {
+        origin: "https://platform.moonshot.cn",
+        token: "console-token",
+        refreshToken: "rt",
+      },
     });
     expect(result.card.status).toBe("ok");
     expect(result.card.metrics.find((item) => item.id === "balance")?.value).toBeCloseTo(87.64);
     expect(result.card.metrics.find((item) => item.id === "spend")?.value).toBeCloseTo(1.59);
+    expect(result.card.metrics.find((item) => item.id === "spend")?.estimated).toBeFalsy();
+    expect(fetchMock.mock.calls.some((call) => String(call[0]).includes("refreshToken"))).toBe(false);
   });
 
   it("控制台 401 且有 refreshToken 时会刷新后再拉用量", async () => {
@@ -541,7 +564,7 @@ describe("Kimi 开放平台采集", () => {
       history: [],
       now,
       session: {
-        origin: "https://platform.moonshot.cn",
+        origin: "https://platform.kimi.ai",
         token: "expired",
         refreshToken: "rt",
       },
@@ -609,6 +632,7 @@ describe("Kimi 开放平台采集", () => {
     expect(spend?.estimated).toBe(true);
     expect(typeof spend?.value).toBe("number");
     expect(result.card.message).toContain("请登录开放平台控制台");
+    expect(result.card.message ?? "").not.toContain("官方日账单");
   });
 
   it("官方 Key 与登录站点不匹配时给出站点提示", async () => {
@@ -641,7 +665,7 @@ describe("Kimi 开放平台采集", () => {
       now,
       session: { origin: "https://platform.moonshot.cn", token: "console-token" },
     });
-    expect(result.card.message ?? "").toMatch(/站点不匹配|未能读取|API Key/);
+    expect(result.card.message ?? "").toContain("站点不匹配");
     expect(result.card.metrics.find((item) => item.id === "balance")?.value).toBeCloseTo(10);
   });
 
@@ -664,7 +688,7 @@ describe("Kimi 开放平台采集", () => {
       session: { origin: "https://platform.moonshot.cn", token: "console-token" },
     });
     expect(missingOrg.card.status).toBe("unavailable");
-    expect(missingOrg.card.message).toContain("未能读取余额或本月花费");
+    expect(missingOrg.card.message).toContain("未能识别开放平台组织");
 
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ error: "down" }, 503)));
     const down = await collectMoonshot({
@@ -674,7 +698,7 @@ describe("Kimi 开放平台采集", () => {
       session: { origin: "https://platform.moonshot.cn", token: "console-token" },
     });
     expect(down.card.status).toBe("unavailable");
-    expect(down.card.message).toContain("未能读取余额或本月花费");
+    expect(down.card.message).toContain("暂时不可用，请稍后重试");
   });
 
   it("已登录但解析不到余额和花费时不编造数字", async () => {
@@ -699,7 +723,7 @@ describe("Kimi 开放平台采集", () => {
       session: { origin: "https://platform.moonshot.cn", token: "console-token" },
     });
     expect(result.card.status).toBe("unavailable");
-    expect(result.card.message).toContain("未能读取余额或本月花费");
+    expect(result.card.message).toContain("未能解析余额或本月花费");
     expect(result.card.metrics).toEqual([]);
   });
 
@@ -737,7 +761,7 @@ describe("Kimi 开放平台采集", () => {
       session: null,
     });
     expect(officialDown.card.status).toBe("unavailable");
-    expect(officialDown.card.message).toContain("已配置 API Key，但未能读取余额");
+    expect(officialDown.card.message).toContain("服务暂时不可用，请稍后重试");
   });
 
   it("Admin Key 遇到未出账或账单接口失败时保留提示，不编造花费", async () => {
@@ -788,5 +812,579 @@ describe("Kimi 开放平台采集", () => {
       session: null,
     });
     expect(failed.card.message ?? "").toContain("官方日账单接口读取失败");
+  });
+
+  it("Admin Key 日账单为 0 时仍展示零花费，不回退到估算", async () => {
+    stubChrome();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/v1/users/me/balance")) {
+          return jsonResponse({
+            data: { available_balance: 10, voucher_balance: 0, cash_balance: 10 },
+          });
+        }
+        if (url.includes("daily_bills")) {
+          return jsonResponse({ data: [{ date: "2026-12-01", amount: 0 }] });
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+    const result = await collectMoonshot({
+      apiKey: "sk-admin-test",
+      history: [
+        { date: "2026-12-01", balance: 12 },
+        { date: "2026-12-01", balance: 10 },
+      ],
+      now,
+      session: null,
+    });
+    expect(result.card.metrics.find((item) => item.id === "spend")?.value).toBe(0);
+    expect(result.card.metrics.find((item) => item.id === "spend")?.estimated).toBeFalsy();
+  });
+
+  it("余额快照无变化时估算花费为 0", async () => {
+    stubChrome();
+    const later = new Date("2026-12-15T08:00:00.000Z");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).includes("/v1/users/me/balance")) {
+          return jsonResponse({
+            data: { available_balance: 100, voucher_balance: 0, cash_balance: 100 },
+          });
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+    const result = await collectMoonshot({
+      apiKey: "sk-kimi",
+      history: [
+        { date: "2026-12-01", balance: 100 },
+        { date: "2026-12-14", balance: 100 },
+      ],
+      now: later,
+      session: null,
+    });
+    expect(result.card.metrics.find((item) => item.id === "spend")?.value).toBe(0);
+    expect(result.card.metrics.find((item) => item.id === "spend")?.estimated).toBe(true);
+  });
+
+  it("官方余额可用时会保留控制台的具体失败原因，并区分 401/403/5xx", async () => {
+    async function collectWithConsole(fetchImpl: (url: string) => Response) {
+      stubChrome();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL) => {
+          const url = String(input);
+          if (url.includes("/v1/users/me/balance")) {
+            return jsonResponse({
+              data: { available_balance: 10, voucher_balance: 0, cash_balance: 10 },
+            });
+          }
+          return fetchImpl(url);
+        }),
+      );
+      return collectMoonshot({
+        apiKey: "sk-kimi",
+        history: [],
+        now,
+        session: { origin: "https://platform.moonshot.cn", token: "console-token" },
+      });
+    }
+
+    const down = await collectWithConsole(async () => jsonResponse({ error: "down" }, 500));
+    expect(down.card.metrics.find((item) => item.id === "balance")?.value).toBeCloseTo(10);
+    expect(down.card.message ?? "").toContain("暂时不可用，请稍后重试");
+    expect(down.card.message ?? "").not.toContain("登录已失效");
+
+    const expired401 = await collectWithConsole(async () => jsonResponse({ error: "no" }, 401));
+    expect(expired401.card.message ?? "").toContain("控制台登录已失效");
+
+    const expired403 = await collectWithConsole(async () => jsonResponse({ error: "no" }, 403));
+    expect(expired403.card.message ?? "").toContain("控制台登录已失效");
+
+    const bodyUnauthorized = await collectWithConsole(async () => jsonResponse({ code: 401 }, 200));
+    expect(bodyUnauthorized.card.message ?? "").toContain("控制台登录已失效");
+
+    const badRequest = await collectWithConsole(async () => jsonResponse({ code: 1, message: "bad" }, 400));
+    expect(badRequest.card.message ?? "").not.toContain("暂时不可用");
+    expect(badRequest.card.message ?? "").not.toContain("登录已失效");
+
+    const nullBody = await collectWithConsole(async () => jsonResponse(null, 200));
+    expect(nullBody.card.metrics.find((item) => item.id === "balance")?.value).toBeCloseTo(10);
+    expect(nullBody.card.message ?? "").not.toContain("登录已失效");
+    expect(nullBody.card.message ?? "").not.toMatch(/TypeError|'in' operator/);
+  });
+
+  it("官方余额 401/403 在已登录时提示站点不匹配，500 则停止重试且不误报站点", async () => {
+    stubChrome();
+    const hosts: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        hosts.push(url);
+        if (url.includes("api.moonshot.ai") && url.includes("balance")) {
+          return jsonResponse({
+            data: { available_balance: 12, voucher_balance: 0, cash_balance: 12 },
+          });
+        }
+        if (url.includes("api.moonshot.cn") && url.includes("balance")) {
+          return jsonResponse({ error: "unauthorized" }, 403);
+        }
+        if (url.includes("endpoint=userInfo")) {
+          return jsonResponse({ code: 0, data: { organizations: [{ id: "org-1" }] } });
+        }
+        if (url.includes("endpoint=organizationAccountInfo")) {
+          return jsonResponse({ code: 0, data: { cur: 1_000_000 } });
+        }
+        if (url.includes("endpoint=organizationDailyBills")) {
+          return jsonResponse({
+            code: 0,
+            data: [{ date: "2026-12-01", recharge_fee: 100_000, voucher_fee: 0 }],
+          });
+        }
+        return jsonResponse({ code: 0, data: [] });
+      }),
+    );
+    const mismatch = await collectMoonshot({
+      apiKey: "sk-kimi",
+      history: [],
+      now,
+      session: { origin: "https://platform.moonshot.cn", token: "console-token" },
+    });
+    expect(mismatch.card.message ?? "").toContain("站点不匹配");
+    expect(hosts.some((url) => url.includes("api.moonshot.ai"))).toBe(false);
+
+    stubChrome();
+    const tried: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        tried.push(url);
+        if (url.includes("/v1/users/me/balance")) {
+          return jsonResponse({ error: "down" }, 500);
+        }
+        if (url.includes("endpoint=userInfo")) {
+          return jsonResponse({ code: 0, data: { organizations: [{ id: "org-1" }] } });
+        }
+        if (url.includes("endpoint=organizationAccountInfo")) {
+          return jsonResponse({ code: 0, data: { cur: 2_000_000 } });
+        }
+        if (url.includes("endpoint=organizationDailyBills")) {
+          return jsonResponse({
+            code: 0,
+            data: [{ date: "2026-12-01", recharge_fee: 50_000, voucher_fee: 0 }],
+          });
+        }
+        return jsonResponse({ code: 0, data: [] });
+      }),
+    );
+    const serverError = await collectMoonshot({
+      apiKey: "sk-kimi",
+      history: [],
+      now,
+      session: { origin: "https://platform.moonshot.cn", token: "console-token" },
+    });
+    expect(serverError.card.message ?? "").not.toContain("站点不匹配");
+    expect(serverError.card.metrics.find((item) => item.id === "balance")?.value).toBeCloseTo(20);
+    expect(tried.filter((url) => url.includes("/v1/users/me/balance")).length).toBe(1);
+
+    stubChrome();
+    const noSessionHosts: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        noSessionHosts.push(String(input));
+        return jsonResponse({ error: "unauthorized" }, 401);
+      }),
+    );
+    const noSession = await collectMoonshot({
+      apiKey: "sk-kimi",
+      history: [],
+      now,
+      session: null,
+    });
+    expect(noSession.card.message ?? "").toContain("认证失败");
+    expect(noSession.card.message ?? "").not.toContain("站点不匹配");
+    expect(noSessionHosts.some((url) => url.includes("api.moonshot.cn"))).toBe(true);
+    expect(noSessionHosts.some((url) => url.includes("api.moonshot.ai"))).toBe(true);
+  });
+
+  it("国际站会话只请求国际官方 API；账号接口失败时仍可用账单花费", async () => {
+    stubChrome();
+    const hosts: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        hosts.push(url);
+        if (url.includes("/v1/users/me/balance")) {
+          return jsonResponse({
+            data: { available_balance: 5, voucher_balance: 0, cash_balance: 5 },
+          });
+        }
+        if (url.includes("endpoint=userInfo")) {
+          return jsonResponse({ code: 0, data: { organizations: [{ id: "org-1" }] } });
+        }
+        if (url.includes("endpoint=organizationAccountInfo")) {
+          return jsonResponse({ error: "no" }, 401);
+        }
+        if (url.includes("endpoint=organizationDailyBills")) {
+          return jsonResponse({
+            code: 0,
+            data: [{ date: "2026-12-01", recharge_fee: 200_000, voucher_fee: 0 }],
+          });
+        }
+        return jsonResponse({ code: 0, data: [] });
+      }),
+    );
+    const result = await collectMoonshot({
+      apiKey: "sk-kimi",
+      history: [],
+      now,
+      session: { origin: "https://platform.kimi.ai", token: "console-token" },
+    });
+    expect(result.card.metrics.find((item) => item.id === "spend")?.value).toBeCloseTo(2);
+    expect(hosts.some((url) => url.includes("api.moonshot.cn"))).toBe(false);
+    expect(hosts.some((url) => url.includes("api.moonshot.ai"))).toBe(true);
+  });
+
+  it("refresh 未返回新 token 时不会再次请求；日账单未授权内容不会当成花费", async () => {
+    stubChrome();
+    let userInfoCalls = 0;
+    let refreshCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("endpoint=refreshToken")) {
+          refreshCalls += 1;
+          return jsonResponse({ data: { rtoken: "only-refresh" } });
+        }
+        if (url.includes("endpoint=userInfo")) {
+          userInfoCalls += 1;
+          return jsonResponse({ code: 401 }, 401);
+        }
+        return jsonResponse({ error: "down" }, 503);
+      }),
+    );
+    const expired = await collectMoonshot({
+      apiKey: "",
+      history: [],
+      now,
+      session: {
+        origin: "https://platform.kimi.ai",
+        token: "expired",
+        refreshToken: "rt",
+      },
+    });
+    expect(expired.card.status).toBe("unavailable");
+    expect(expired.card.message ?? "").toContain("控制台登录已失效");
+    expect(userInfoCalls).toBe(1);
+    expect(refreshCalls).toBe(1);
+
+    stubChrome();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("endpoint=userInfo")) {
+          return jsonResponse({ code: 0, data: { organizations: [{ id: "org-1" }] } });
+        }
+        if (url.includes("endpoint=organizationAccountInfo")) {
+          return jsonResponse({ code: 0, data: { cur: 1_000_000 } });
+        }
+        if (url.includes("endpoint=organizationDailyBills")) {
+          return jsonResponse({
+            code: 401,
+            data: [{ date: "2026-12-01", recharge_fee: 9_999_000, voucher_fee: 0 }],
+          }, 200);
+        }
+        if (url.includes("endpoint=organizationMonthlyBills")) {
+          return jsonResponse({
+            code: 401,
+            data: [{ month: "2026-12-01", recharge_fee: 9_999_000 }],
+          }, 200);
+        }
+        return jsonResponse({ error: "no" }, 401);
+      }),
+    );
+    const ignored = await collectMoonshot({
+      apiKey: "",
+      history: [],
+      now,
+      session: { origin: "https://platform.moonshot.cn", token: "console-token" },
+    });
+    const spend = ignored.card.metrics.find((item) => item.id === "spend");
+    expect(spend?.value ?? 0).not.toBeCloseTo(99.99);
+  });
+
+  it("日账单失败时会改用当月账单作为花费", async () => {
+    stubChrome();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("endpoint=userInfo")) {
+          return jsonResponse({ code: 0, data: { organizations: [{ id: "org-1" }] } });
+        }
+        if (url.includes("endpoint=organizationAccountInfo")) {
+          return jsonResponse({ code: 0, data: { cur: 1_000_000 } });
+        }
+        if (url.includes("endpoint=organizationDailyBills")) {
+          return jsonResponse({ error: "down" }, 500);
+        }
+        if (url.includes("endpoint=organizationMonthlyBills")) {
+          return jsonResponse({
+            code: 0,
+            data: [{ month: "2026-12-01", recharge_fee: 200_000 }],
+          });
+        }
+        return jsonResponse({ code: 0, data: [] });
+      }),
+    );
+    const result = await collectMoonshot({
+      apiKey: "",
+      history: [],
+      now,
+      session: { origin: "https://platform.kimi.ai", token: "console-token" },
+    });
+    expect(result.card.metrics.find((item) => item.id === "spend")?.value).toBeCloseTo(2);
+  });
+
+  it("刷新成功但接口仍 401 时只重试一次；未传 now 时按当前时间取周期", async () => {
+    stubChrome();
+    let userInfoCalls = 0;
+    let refreshCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("endpoint=refreshToken")) {
+          refreshCalls += 1;
+          return jsonResponse({ data: { token: "new-token", rtoken: "new-rt" } });
+        }
+        if (url.includes("endpoint=userInfo")) {
+          userInfoCalls += 1;
+          return jsonResponse({ error: "no" }, 401);
+        }
+        return jsonResponse({ error: "no" }, 401);
+      }),
+    );
+    const expired = await collectMoonshot({
+      apiKey: "",
+      history: [],
+      now,
+      session: {
+        origin: "https://platform.kimi.ai",
+        token: "expired",
+        refreshToken: "rt",
+      },
+    });
+    expect(expired.card.status).toBe("unavailable");
+    expect(userInfoCalls).toBe(2);
+    expect(refreshCalls).toBe(1);
+
+    stubChrome();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).includes("/v1/users/me/balance")) {
+          return jsonResponse({
+            data: { available_balance: 9, voucher_balance: 0, cash_balance: 9 },
+          });
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+    const current = await collectMoonshot({ apiKey: "sk-kimi", history: [], session: null });
+    expect(current.card.metrics.find((item) => item.id === "balance")?.value).toBeCloseTo(9);
+    expect(current.card.period?.kind).toBe("calendar-month");
+  });
+
+  it("Admin 账单可用时不把官方余额失败或控制台失效写进提示", async () => {
+    stubChrome();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/v1/users/me/balance")) {
+          return jsonResponse({ error: "down" }, 500);
+        }
+        if (url.includes("daily_bills")) {
+          return jsonResponse({ data: [{ date: "2026-12-01", amount: 200_000 }] });
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+    const officialDown = await collectMoonshot({
+      apiKey: "sk-admin-test",
+      history: [],
+      now,
+      session: null,
+    });
+    expect(officialDown.card.metrics.find((item) => item.id === "spend")?.value).toBeCloseTo(2);
+    expect(officialDown.card.message ?? "").not.toContain("暂时不可用");
+
+    stubChrome();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/v1/users/me/balance")) {
+          return jsonResponse({
+            data: { available_balance: 10, voucher_balance: 0, cash_balance: 10 },
+          });
+        }
+        if (url.includes("daily_bills")) {
+          return jsonResponse({ data: [{ date: "2026-12-01", amount: 200_000 }] });
+        }
+        return jsonResponse({ error: "no" }, 401);
+      }),
+    );
+    const consoleExpired = await collectMoonshot({
+      apiKey: "sk-admin-test",
+      history: [],
+      now,
+      session: { origin: "https://platform.moonshot.cn", token: "expired" },
+    });
+    expect(consoleExpired.card.metrics.find((item) => item.id === "spend")?.value).toBeCloseTo(2);
+    expect(consoleExpired.card.message ?? "").not.toContain("登录已失效");
+  });
+
+  it("Admin Key 在国际站只请求国际日账单；控制台返回纯文本时不会误判未授权", async () => {
+    stubChrome();
+    const hosts: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        hosts.push(url);
+        if (url.includes("/v1/users/me/balance")) {
+          return jsonResponse({
+            data: { available_balance: 5, voucher_balance: 0, cash_balance: 5 },
+          });
+        }
+        if (url.includes("daily_bills")) {
+          return jsonResponse({ data: [{ date: "2026-12-01", amount: 200_000 }] });
+        }
+        return jsonResponse({ error: "no" }, 401);
+      }),
+    );
+    const intlAdmin = await collectMoonshot({
+      apiKey: "sk-admin-test",
+      history: [],
+      now,
+      session: { origin: "https://platform.kimi.ai", token: "expired" },
+    });
+    expect(intlAdmin.card.metrics.find((item) => item.id === "spend")?.value).toBeCloseTo(2);
+    expect(hosts.some((url) => url.includes("api.moonshot.ai") && url.includes("daily_bills"))).toBe(true);
+    expect(hosts.some((url) => url.includes("api.moonshot.cn"))).toBe(false);
+
+    stubChrome();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/v1/users/me/balance")) {
+          return jsonResponse({
+            data: { available_balance: 10, voucher_balance: 0, cash_balance: 10 },
+          });
+        }
+        return new Response("not-json", { status: 200, headers: { "Content-Type": "text/plain" } });
+      }),
+    );
+    const textBody = await collectMoonshot({
+      apiKey: "sk-kimi",
+      history: [],
+      now,
+      session: { origin: "https://platform.kimi.ai", token: "console-token" },
+    });
+    expect(textBody.card.metrics.find((item) => item.id === "balance")?.value).toBeCloseTo(10);
+    expect(textBody.card.message ?? "").not.toContain("登录已失效");
+    expect(textBody.card.message ?? "").not.toMatch(/TypeError|'in' operator/);
+  });
+
+  it("刷新只返回新 access token 时仍保留原 refresh token；指定 1 月的 now 不会改用当前月", async () => {
+    stubChrome();
+    const saved: Record<string, unknown>[] = [];
+    const local = storageArea({});
+    const originalSet = local.set;
+    local.set = vi.fn(async (payload: Record<string, unknown>) => {
+      saved.push(payload);
+      await originalSet(payload);
+    });
+    vi.stubGlobal("chrome", {
+      cookies: { get: vi.fn(async () => undefined) },
+      storage: { local, session: undefined },
+    });
+    let userInfoCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("endpoint=refreshToken")) {
+          return jsonResponse({ data: { token: "new-token" } });
+        }
+        if (url.includes("endpoint=userInfo")) {
+          userInfoCalls += 1;
+          if (userInfoCalls === 1) {
+            return jsonResponse({ error: "no" }, 401);
+          }
+          return jsonResponse({ code: 0, data: { organizations: [{ id: "org-1" }] } });
+        }
+        if (url.includes("endpoint=organizationAccountInfo")) {
+          return jsonResponse({ code: 0, data: { cur: 1_000_000 } });
+        }
+        if (url.includes("endpoint=organizationDailyBills")) {
+          return jsonResponse({
+            code: 0,
+            data: [{ date: "2026-12-01", recharge_fee: 100_000, voucher_fee: 0 }],
+          });
+        }
+        return jsonResponse({ code: 0, data: [] });
+      }),
+    );
+    const refreshed = await collectMoonshot({
+      apiKey: "",
+      history: [],
+      now,
+      session: {
+        origin: "https://platform.kimi.ai",
+        token: "expired",
+        refreshToken: "keep-rt",
+      },
+    });
+    expect(refreshed.card.status).toBe("ok");
+    expect(saved.some((payload) => {
+      const session = (payload.kimiConsoleSession ?? payload) as { refreshToken?: string };
+      const inner = (payload as { kimiConsoleSession?: { refreshToken?: string } }).kimiConsoleSession;
+      return session.refreshToken === "keep-rt" || inner?.refreshToken === "keep-rt";
+    })).toBe(true);
+
+    stubChrome();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).includes("/v1/users/me/balance")) {
+          return jsonResponse({
+            data: { available_balance: 3, voucher_balance: 0, cash_balance: 3 },
+          });
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+    const january = await collectMoonshot({
+      apiKey: "sk-kimi",
+      history: [],
+      now: new Date("2026-01-15T08:00:00.000Z"),
+      session: null,
+    });
+    expect(january.card.period?.label ?? "").toContain("1月");
+    expect(january.card.period?.label ?? "").not.toContain("12月");
   });
 });
