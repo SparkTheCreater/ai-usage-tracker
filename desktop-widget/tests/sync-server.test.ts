@@ -7,6 +7,7 @@ import {
   SYNC_HEALTH_PATH,
   SYNC_PAIRING_PATH,
   SYNC_PATH,
+  SYNC_PORT,
   SYNC_TOKEN_HEADER,
   type UsageSnapshot,
 } from "@ai-usage-tracker/shared";
@@ -65,8 +66,10 @@ describe("本机同步服务", () => {
 
       const usageGet = await fetch(`${url}${SYNC_PATH}`);
       expect(usageGet.status).toBe(401);
-      const usageText = await usageGet.text();
-      expect(usageText.includes(token)).toBe(false);
+      const usageBody = (await usageGet.json()) as { ok: boolean; message: string };
+      expect(usageBody.ok).toBe(false);
+      expect(usageBody.message).toContain("Token");
+      expect(JSON.stringify(usageBody).includes(token)).toBe(false);
     });
   });
 
@@ -78,6 +81,7 @@ describe("本机同步服务", () => {
         body: JSON.stringify(generateDemoSnapshot()),
       });
       expect(missing.status).toBe(401);
+      expect(((await missing.json()) as { ok: boolean }).ok).toBe(false);
 
       const wrong = await fetch(`${url}/api/usage`, {
         method: "POST",
@@ -85,6 +89,7 @@ describe("本机同步服务", () => {
         body: JSON.stringify(generateDemoSnapshot()),
       });
       expect(wrong.status).toBe(401);
+      expect(((await wrong.json()) as { ok: boolean }).ok).toBe(false);
     });
   });
 
@@ -97,6 +102,7 @@ describe("本机同步服务", () => {
         body: JSON.stringify({ ...snapshot, apiKey: "sk-should-not-persist", cookie: "secret" }),
       });
       expect(response.status).toBe(200);
+      expect(((await response.json()) as { ok: boolean }).ok).toBe(true);
       expect(current.snapshot?.generatedAt).toBe(snapshot.generatedAt);
       expect(current.snapshot).not.toHaveProperty("apiKey");
       const loaded = await store.loadSnapshot();
@@ -120,6 +126,9 @@ describe("本机同步服务", () => {
         body: "{",
       });
       expect(invalidJson.status).toBe(400);
+      const invalidJsonBody = (await invalidJson.json()) as { ok: boolean; message: string };
+      expect(invalidJsonBody.ok).toBe(false);
+      expect(invalidJsonBody.message).toContain("JSON");
 
       const invalidSnapshot = await fetch(`${url}/api/usage`, {
         method: "POST",
@@ -127,6 +136,9 @@ describe("本机同步服务", () => {
         body: JSON.stringify({ apiKey: "sk-only" }),
       });
       expect(invalidSnapshot.status).toBe(400);
+      const invalidSnapshotBody = (await invalidSnapshot.json()) as { ok: boolean; message: string };
+      expect(invalidSnapshotBody.ok).toBe(false);
+      expect(invalidSnapshotBody.message).toContain("无效");
     });
   });
 
@@ -166,11 +178,13 @@ describe("本机同步服务", () => {
     try {
       const pairing = await fetch(`${server.url}${SYNC_PAIRING_PATH}`, { method: "POST" });
       expect(pairing.status).toBe(405);
+      expect(((await pairing.json()) as { ok: boolean }).ok).toBe(false);
       const usage = await fetch(`${server.url}${SYNC_PATH}`, {
         method: "PUT",
         headers: { [SYNC_TOKEN_HEADER]: token },
       });
       expect(usage.status).toBe(405);
+      expect(((await usage.json()) as { ok: boolean }).ok).toBe(false);
       const snapshot = generateDemoSnapshot(new Date("2026-12-01T08:00:00.000Z"));
       const failed = await fetch(`${server.url}${SYNC_PATH}`, {
         method: "POST",
@@ -182,6 +196,7 @@ describe("本机同步服务", () => {
       });
       expect(failed.status).toBe(500);
       const body = await failed.json();
+      expect(body.ok).toBe(false);
       expect(body.message).toBe("disk full");
       expect(JSON.stringify(body)).not.toContain(token);
     } finally {
@@ -201,6 +216,8 @@ describe("本机同步服务", () => {
     });
     try {
       expect(server.url.startsWith("http://127.0.0.1:")).toBe(true);
+      expect(server.port).toBeGreaterThan(0);
+      expect(server.port).not.toBe(SYNC_PORT);
       const snapshot = generateDemoSnapshot(new Date("2026-12-01T08:00:00.000Z"));
       const failed = await fetch(`${server.url}${SYNC_PATH}`, {
         method: "POST",
@@ -212,10 +229,34 @@ describe("本机同步服务", () => {
       });
       expect(failed.status).toBe(500);
       const body = await failed.json();
+      expect(body.ok).toBe(false);
       expect(body.message).toBe("服务器内部错误");
       expect(JSON.stringify(body)).not.toContain(token);
     } finally {
       await server.close();
     }
     await expect(server.close()).rejects.toBeTruthy();
+  });
+
+  it("恰好 1MB 的请求体仍会解析，超过则拒绝", async () => {
+    await withServer(async ({ url, token }) => {
+      const limit = 1_000_000;
+      const atLimit = await fetch(`${url}/api/usage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", [SYNC_TOKEN_HEADER]: token },
+        body: `{${" ".repeat(limit - 2)}}`,
+      });
+      expect(atLimit.status).toBe(400);
+      expect(((await atLimit.json()) as { ok: boolean }).ok).toBe(false);
+
+      const over = await fetch(`${url}/api/usage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", [SYNC_TOKEN_HEADER]: token },
+        body: "x".repeat(limit + 1),
+      });
+      expect(over.status).toBe(500);
+      const overBody = (await over.json()) as { ok: boolean; message: string };
+      expect(overBody.ok).toBe(false);
+      expect(overBody.message).toContain("过大");
+    });
   });

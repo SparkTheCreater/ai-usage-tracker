@@ -46,21 +46,22 @@ function send(res: ServerResponse, status: number, body: unknown): void {
 
 function readHeader(req: IncomingMessage, name: string): string {
   const value = req.headers[name.toLowerCase()];
-  if (Array.isArray(value)) {
-    return value[0] ?? "";
-  }
-  return value ?? "";
+  return typeof value === "string" ? value : "";
 }
 
-async function readBody(req: IncomingMessage): Promise<string> {
+async function readBody(req: IncomingMessage, res: ServerResponse): Promise<string> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
     req.on("data", (chunk: Buffer) => {
       size += chunk.length;
       if (size > MAX_BODY_BYTES) {
-        reject(new Error("请求体过大"));
+        const error = new Error("请求体过大");
+        if (!res.headersSent) {
+          send(res, 500, { ok: false, message: error.message });
+        }
         req.destroy();
+        reject(error);
         return;
       }
       chunks.push(chunk);
@@ -83,7 +84,7 @@ function handlePairing(req: IncomingMessage, res: ServerResponse, token: string)
 }
 
 async function handleUsagePost(req: IncomingMessage, res: ServerResponse, options: SyncServerOptions): Promise<void> {
-  const raw = await readBody(req);
+  const raw = await readBody(req, res);
   let parsed: unknown;
   try {
     parsed = raw ? JSON.parse(raw) : {};
@@ -121,7 +122,7 @@ async function handle(
   res: ServerResponse,
   options: SyncServerOptions,
 ): Promise<void> {
-  const url = new URL(req.url ?? "/", `http://${options.host ?? SYNC_HOST}`);
+  const url = new URL(req.url || "/", "http://127.0.0.1");
   if (req.method === "OPTIONS") {
     res.writeHead(204, CORS);
     res.end();
@@ -147,7 +148,7 @@ async function handle(
 }
 
 export function createSyncServer(options: SyncServerOptions): Promise<SyncServer> {
-  const host = options.host ?? SYNC_HOST;
+  const host = options.host || SYNC_HOST;
   const port = options.port ?? SYNC_PORT;
 
   return new Promise((resolve, reject) => {
@@ -162,8 +163,7 @@ export function createSyncServer(options: SyncServerOptions): Promise<SyncServer
 
     server.on("error", reject);
     server.listen(port, host, () => {
-      const address = server.address();
-      const actualPort = typeof address === "object" && address ? address.port : port;
+      const actualPort = (server.address() as { port: number }).port;
       resolve({
         host,
         port: actualPort,
