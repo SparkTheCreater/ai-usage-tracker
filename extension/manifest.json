@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "AI 用量追踪",
+  "version": "0.1.0",
+  "description": "查看 DeepSeek、Kimi、Cursor 与 Grok Bot 的订阅用量与花费",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "AI 用量追踪",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    }
+  },
+  "options_page": "options.html",
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": ["storage", "alarms", "cookies"],
+  "host_permissions": [
+    "https://api.deepseek.com/*",
+    "https://platform.deepseek.com/*",
+    "https://api.moonshot.cn/*",
+    "https://www.kimi.com/*",
+    "https://kimi.com/*",
+    "https://cursor.com/*",
+    "https://www.cursor.com/*",
+    "http://127.0.0.1:47891/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["https://platform.deepseek.com/*"],
+      "js": ["content-deepseek.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

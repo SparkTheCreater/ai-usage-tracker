@@ -1,0 +1,19 @@
+{
+  "name": "@ai-usage-tracker/extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "echo \"插件单测将在后续提交中加入\" && exit 0"
+  },
+  "dependencies": {
+    "@ai-usage-tracker/shared": "*"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.287",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.3"
+  }
+}

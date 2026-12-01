@@ -1,0 +1,103 @@
+import type { UsageSnapshot } from "@ai-usage-tracker/shared";
+import { collectUsage } from "./collect.js";
+import {
+  loadCache,
+  loadSettings,
+  saveCache,
+  saveDeepseekUserToken,
+  type ExtensionSettings,
+} from "./storage.js";
+import { pushSnapshotToWidget } from "./sync.js";
+
+const ALARM_NAME = "ai-usage-refresh";
+
+export type BackgroundMessage =
+  | { type: "GET_SNAPSHOT" }
+  | { type: "REFRESH" }
+  | { type: "SETTINGS_UPDATED"; settings?: ExtensionSettings }
+  | { type: "DEEPSEEK_USER_TOKEN"; token: string };
+
+async function scheduleAlarm(intervalMinutes?: number): Promise<void> {
+  const settings = intervalMinutes
+    ? { refreshIntervalMinutes: intervalMinutes }
+    : await loadSettings();
+  await chrome.alarms.clear(ALARM_NAME);
+  await chrome.alarms.create(ALARM_NAME, {
+    periodInMinutes: settings.refreshIntervalMinutes,
+    delayInMinutes: 1,
+  });
+}
+
+async function refreshAndStore(): Promise<UsageSnapshot> {
+  const settings = await loadSettings();
+  const snapshot = await collectUsage(new Date(), settings);
+  const sync = await pushSnapshotToWidget(snapshot, settings.syncToken);
+  await saveCache({
+    lastSnapshot: snapshot,
+    lastSyncAt: new Date().toISOString(),
+    lastSyncOk: sync.ok,
+    lastSyncError: sync.ok ? "" : sync.message,
+  });
+  return snapshot;
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  void scheduleAlarm();
+  void refreshAndStore();
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  void scheduleAlarm();
+  void refreshAndStore();
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === ALARM_NAME) {
+    void refreshAndStore();
+  }
+});
+
+chrome.runtime.onMessage.addListener((message: BackgroundMessage, _sender, sendResponse) => {
+  void (async () => {
+    if (message.type === "DEEPSEEK_USER_TOKEN" && message.token) {
+      await saveDeepseekUserToken(message.token);
+      sendResponse({ ok: true });
+      return;
+    }
+    if (message.type === "GET_SNAPSHOT") {
+      const cache = await loadCache();
+      const settings = await loadSettings();
+      sendResponse({
+        snapshot: cache.lastSnapshot,
+        lastSyncAt: cache.lastSyncAt,
+        lastSyncOk: cache.lastSyncOk,
+        lastSyncError: cache.lastSyncError,
+        demoMode: settings.demoMode,
+      });
+      return;
+    }
+    if (message.type === "SETTINGS_UPDATED") {
+      await scheduleAlarm(message.settings?.refreshIntervalMinutes);
+      const snapshot = await refreshAndStore();
+      const cache = await loadCache();
+      sendResponse({
+        snapshot,
+        lastSyncAt: cache.lastSyncAt,
+        lastSyncOk: cache.lastSyncOk,
+        lastSyncError: cache.lastSyncError,
+      });
+      return;
+    }
+    if (message.type === "REFRESH") {
+      const snapshot = await refreshAndStore();
+      const cache = await loadCache();
+      sendResponse({
+        snapshot,
+        lastSyncAt: cache.lastSyncAt,
+        lastSyncOk: cache.lastSyncOk,
+        lastSyncError: cache.lastSyncError,
+      });
+    }
+  })();
+  return true;
+});

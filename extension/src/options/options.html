@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI 用量追踪 - 设置</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main class="panel">
+      <h1>设置</h1>
+      <p class="lead">API Key 和同步 Token 只会保存在本机浏览器中，插件不会上传，也不会把密钥推送给桌面小组件。</p>
+
+      <form id="form">
+        <label>
+          DeepSeek API Key
+          <input id="deepseekApiKey" type="password" autocomplete="off" placeholder="sk-..." />
+        </label>
+        <p class="hint">用于读取官方余额。本月花费优先走已登录的 platform.deepseek.com 控制台；未登录时改用余额快照估算。</p>
+
+        <label>
+          Kimi / Moonshot API Key
+          <input id="moonshotApiKey" type="password" autocomplete="off" placeholder="sk-..." />
+        </label>
+        <p class="hint">普通 Key 可查余额；以 sk-admin- 开头的企业认证 Admin Key 才能拉取官方日账单。个人账号会改用余额快照估算本月花费。</p>
+
+        <label class="row">
+          <input id="kimiMembershipEnabled" type="checkbox" />
+          显示 Kimi 网页会员（需已登录 kimi.com，非官方接口）
+        </label>
+
+        <label class="row">
+          <input id="demoMode" type="checkbox" />
+          启用演示模式（生成模拟数据并同步到桌面小组件，方便预览效果）
+        </label>
+
+        <label>
+          与桌面小组件同步的 Token
+          <input id="syncToken" type="password" autocomplete="off" placeholder="从小组件托盘菜单复制" />
+        </label>
+        <p class="hint">只把脱敏后的用量快照推送到本机 127.0.0.1:47891，不会传输 API Key、Cookie 或登录凭证。</p>
+
+        <label>
+          自动刷新间隔
+          <select id="refreshIntervalMinutes">
+            <option value="5">每 5 分钟</option>
+            <option value="15">每 15 分钟</option>
+            <option value="30">每 30 分钟</option>
+            <option value="60">每 60 分钟</option>
+          </select>
+        </label>
+
+        <div class="actions">
+          <button type="submit">保存并刷新</button>
+          <p id="status" class="status" role="status"></p>
+        </div>
+      </form>
+    </main>
+    <script src="options.js" type="module"></script>
+  </body>
+</html>

@@ -1,0 +1,68 @@
+import { PROVIDER_ORDER, SNAPSHOT_VERSION, type ProviderCard, type UsageSnapshot } from "./types.js";
+
+const FORBIDDEN_KEY = /(api[_-]?key|cookie|session|authorization|password|secret|token|set-cookie)/i;
+
+export function hasForbiddenKey(key: string): boolean {
+  return FORBIDDEN_KEY.test(key);
+}
+
+export function stripForbiddenFields<T>(value: T): T {
+  return stripInner(value, 0) as T;
+}
+
+function stripInner(value: unknown, depth: number): unknown {
+  if (depth > 20 || value === null || value === undefined) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => stripInner(item, depth + 1));
+  }
+  if (typeof value !== "object") {
+    return value;
+  }
+  const result: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (hasForbiddenKey(key)) {
+      continue;
+    }
+    result[key] = stripInner(item, depth + 1);
+  }
+  return result;
+}
+
+export function isUsageSnapshot(value: unknown): value is UsageSnapshot {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  if (record.version !== SNAPSHOT_VERSION || !Array.isArray(record.cards)) {
+    return false;
+  }
+  if (typeof record.generatedAt !== "string") {
+    return false;
+  }
+  return record.cards.every((card) => {
+    if (typeof card !== "object" || card === null) {
+      return false;
+    }
+    const item = card as Record<string, unknown>;
+    return typeof item.id === "string" && typeof item.title === "string" && Array.isArray(item.metrics);
+  });
+}
+
+/** 只保留归一化快照，去掉任何疑似密钥字段。 */
+export function sanitizeUsageSnapshot(value: unknown): UsageSnapshot | null {
+  const stripped = stripForbiddenFields(value);
+  if (!isUsageSnapshot(stripped)) {
+    return null;
+  }
+  const cards = stripped.cards.filter((card) =>
+    (PROVIDER_ORDER as string[]).includes(card.id),
+  ) as ProviderCard[];
+  return {
+    version: SNAPSHOT_VERSION,
+    generatedAt: stripped.generatedAt,
+    demo: stripped.demo === true ? true : undefined,
+    cards,
+  };
+}

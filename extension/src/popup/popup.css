@@ -1,0 +1,148 @@
+:root {
+  color-scheme: dark;
+  --bg: #101217;
+  --card: rgba(255, 255, 255, 0.05);
+  --card-border: rgba(255, 255, 255, 0.08);
+  --text: #f4f5f7;
+  --muted: #9aa3b2;
+  --accent: #7dd3fc;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --danger: #f87171;
+  --bar: rgba(255, 255, 255, 0.08);
+  --bar-fill: linear-gradient(90deg, #38bdf8, #818cf8);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 360px;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.45 "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px 8px;
+  position: sticky;
+  top: 0;
+  background: linear-gradient(180deg, #101217 70%, transparent);
+}
+
+h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.meta {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.actions {
+  display: flex;
+  gap: 6px;
+}
+
+button {
+  border: 1px solid var(--card-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 4px 8px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+button:hover { border-color: rgba(125, 211, 252, 0.45); }
+button:disabled { opacity: 0.55; cursor: default; }
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 12px 14px;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.title {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.badges { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+
+.badge {
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--card-border);
+  color: var(--muted);
+}
+
+.badge.estimated, .badge.degraded { color: var(--warn); border-color: rgba(251, 191, 36, 0.35); }
+.badge.error, .badge.unavailable { color: var(--danger); border-color: rgba(248, 113, 113, 0.35); }
+.badge.ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.35); }
+.badge.unofficial { color: var(--accent); border-color: rgba(125, 211, 252, 0.35); }
+.badge.demo { color: #e9d5ff; border-color: rgba(216, 180, 254, 0.4); }
+
+.period, .message, .note {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.message { color: #d1d5db; }
+
+.metrics { display: flex; flex-direction: column; gap: 7px; margin-top: 8px; }
+
+.metric-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.value { font-variant-numeric: tabular-nums; }
+
+.bar {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--bar);
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.bar-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--bar-fill);
+}
+
+.empty {
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--muted);
+}

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI 用量追踪</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="toolbar">
+      <div>
+        <h1>AI 用量追踪</h1>
+        <p id="meta" class="meta">正在读取…</p>
+      </div>
+      <div class="actions">
+        <button id="refresh" type="button" title="立即刷新" aria-label="立即刷新">刷新</button>
+        <button id="settings" type="button" title="打开设置" aria-label="打开设置">设置</button>
+      </div>
+    </header>
+    <main id="cards" class="cards"></main>
+    <script src="popup.js" type="module"></script>
+  </body>
+</html>
