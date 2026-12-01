@@ -303,44 +303,47 @@ function sumSeriesCosts(series: unknown[]): number | undefined {
   return found ? sum : undefined;
 }
 
-/**
- * 汇总本月花费。优先解析控制台 by_api_key/cost 的
- * biz_data.data[].series[].buckets[].cost，并兼容旧的 buckets[] / total_cost。
- */
-export function parseDeepSeekCost(payload: unknown): number | undefined {
-  const status = readDeepSeekConsoleStatus(payload);
-  if (status.unauthorized || (isRecord(payload) && status.code !== undefined && !status.ok)) {
+function isRejectedDeepSeekCost(payload: unknown, status: DeepSeekConsoleStatus): boolean {
+  return status.unauthorized || (isRecord(payload) && status.code !== undefined && !status.ok);
+}
+
+function preferredDeepSeekCostGroup(groups: Record<string, unknown>[]): Record<string, unknown> {
+  return groups.find((item) => String(item.currency ?? "").toUpperCase() === "CNY") ?? groups[0];
+}
+
+function costFromBizDataGroups(root: unknown): number | undefined {
+  if (!(isRecord(root) && Array.isArray(root.data))) {
     return undefined;
   }
-
-  const root = unwrapDeepSeekBizData(payload);
-  if (isRecord(root) && Array.isArray(root.data)) {
-    const groups = root.data.filter(isRecord);
-    if (groups.length === 0) {
-      return 0;
-    }
-    const preferred =
-      groups.find((item) => String(item.currency ?? "").toUpperCase() === "CNY") ?? groups[0];
-    const series = asArray(preferred?.series);
-    return sumSeriesCosts(series) ?? 0;
+  const groups = root.data.filter(isRecord);
+  if (groups.length === 0) {
+    return 0;
   }
+  const preferred = preferredDeepSeekCostGroup(groups);
+  return sumSeriesCosts(asArray(preferred?.series)) ?? 0;
+}
+
+function costFromRootSeries(root: unknown): number | undefined {
   if (isRecord(root) && Array.isArray(root.series)) {
     return sumSeriesCosts(root.series) ?? 0;
   }
+  return undefined;
+}
 
-  const buckets = isRecord(root) && Array.isArray(root.buckets)
-    ? root.buckets
-    : Array.isArray(root)
-      ? root
-      : isRecord(payload) && Array.isArray(payload.buckets)
-        ? payload.buckets
-        : [];
-
-  if (buckets.length === 0) {
-    const total = firstNumber(payload, ["total_cost", "totalCost", "data.total_cost"]);
-    return total;
+function costBuckets(root: unknown, payload: unknown): unknown[] {
+  if (isRecord(root) && Array.isArray(root.buckets)) {
+    return root.buckets;
   }
+  if (Array.isArray(root)) {
+    return root;
+  }
+  if (isRecord(payload) && Array.isArray(payload.buckets)) {
+    return payload.buckets;
+  }
+  return [];
+}
 
+function sumBucketCosts(buckets: unknown[]): number | undefined {
   let sum = 0;
   let found = false;
   for (const bucket of asArray(buckets)) {
@@ -353,4 +356,31 @@ export function parseDeepSeekCost(payload: unknown): number | undefined {
     }
   }
   return found ? sum : undefined;
+}
+
+/**
+ * 汇总本月花费。优先解析控制台 by_api_key/cost 的
+ * biz_data.data[].series[].buckets[].cost，并兼容旧的 buckets[] / total_cost。
+ */
+export function parseDeepSeekCost(payload: unknown): number | undefined {
+  const status = readDeepSeekConsoleStatus(payload);
+  if (isRejectedDeepSeekCost(payload, status)) {
+    return undefined;
+  }
+
+  const root = unwrapDeepSeekBizData(payload);
+  const fromGroups = costFromBizDataGroups(root);
+  if (fromGroups !== undefined) {
+    return fromGroups;
+  }
+  const fromSeries = costFromRootSeries(root);
+  if (fromSeries !== undefined) {
+    return fromSeries;
+  }
+
+  const buckets = costBuckets(root, payload);
+  if (buckets.length === 0) {
+    return firstNumber(payload, ["total_cost", "totalCost", "data.total_cost"]);
+  }
+  return sumBucketCosts(buckets);
 }
