@@ -5,12 +5,13 @@
   "description": "追踪 DeepSeek、Kimi、Cursor 与 Grok Bot 用量的浏览器插件与桌面小组件",
   "workspaces": [
     "shared",
-    "extension"
+    "extension",
+    "desktop-widget"
   ],
   "scripts": {
-    "build": "npm run build -w @ai-usage-tracker/shared && npm run build -w @ai-usage-tracker/extension",
-    "test": "npm run test -w @ai-usage-tracker/shared && npm run test -w @ai-usage-tracker/extension",
-    "typecheck": "npm run typecheck -w @ai-usage-tracker/shared && npm run typecheck -w @ai-usage-tracker/extension"
+    "build": "npm run build -w @ai-usage-tracker/shared && npm run build -w @ai-usage-tracker/extension && npm run build -w @ai-usage-tracker/desktop-widget",
+    "test": "npm run test -w @ai-usage-tracker/shared && npm run test -w @ai-usage-tracker/extension && npm run test -w @ai-usage-tracker/desktop-widget",
+    "typecheck": "npm run typecheck -w @ai-usage-tracker/shared && npm run typecheck -w @ai-usage-tracker/extension && npm run typecheck -w @ai-usage-tracker/desktop-widget"
   },
   "engines": {
     "node": ">=20"

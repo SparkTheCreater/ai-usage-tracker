@@ -1,0 +1,22 @@
+{
+  "name": "@ai-usage-tracker/desktop-widget",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && electron dist/main.cjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "echo \"桌面小组件单测将在后续提交中加入\" && exit 0"
+  },
+  "dependencies": {
+    "@ai-usage-tracker/shared": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "electron": "^33.2.1",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.3"
+  }
+}

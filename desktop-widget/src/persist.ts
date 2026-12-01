@@ -1,0 +1,114 @@
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import {
+  sanitizeUsageSnapshot,
+  type UsageSnapshot,
+} from "@ai-usage-tracker/shared";
+import { generateSyncToken } from "./token.js";
+
+export interface WindowBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface WidgetConfig {
+  syncToken: string;
+  opacity: number;
+  alwaysOnTop: boolean;
+  pinToDesktop: boolean;
+  windowBounds?: WindowBounds;
+}
+
+export const DEFAULT_WIDGET_CONFIG: Omit<WidgetConfig, "syncToken"> = {
+  opacity: 0.96,
+  alwaysOnTop: true,
+  pinToDesktop: false,
+};
+
+export function clampOpacity(value: number): number {
+  if (!Number.isFinite(value)) {
+    return DEFAULT_WIDGET_CONFIG.opacity;
+  }
+  return Math.min(1, Math.max(0.4, value));
+}
+
+async function readJson(path: string): Promise<unknown | undefined> {
+  try {
+    return JSON.parse(await readFile(path, "utf8"));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+async function writeJsonAtomic(path: string, value: unknown): Promise<void> {
+  await mkdir(dirname(path), { recursive: true });
+  const tempPath = `${path}.${process.pid}.tmp`;
+  await writeFile(tempPath, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+  await rename(tempPath, path);
+}
+
+export function normalizeConfig(raw: unknown, fallbackToken?: string): WidgetConfig {
+  const source = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const token =
+    typeof source.syncToken === "string" && source.syncToken.trim()
+      ? source.syncToken.trim()
+      : fallbackToken ?? generateSyncToken();
+  const bounds = source.windowBounds;
+  let windowBounds: WindowBounds | undefined;
+  if (bounds && typeof bounds === "object") {
+    const item = bounds as Record<string, unknown>;
+    const x = Number(item.x);
+    const y = Number(item.y);
+    const width = Number(item.width);
+    const height = Number(item.height);
+    if ([x, y, width, height].every((value) => Number.isFinite(value))) {
+      windowBounds = { x, y, width, height };
+    }
+  }
+  return {
+    syncToken: token,
+    opacity: clampOpacity(Number(source.opacity)),
+    alwaysOnTop: source.alwaysOnTop !== false && source.pinToDesktop !== true,
+    pinToDesktop: source.pinToDesktop === true,
+    windowBounds,
+  };
+}
+
+export function createWidgetStore(userDataDir: string) {
+  const configPath = join(userDataDir, "config.json");
+  const snapshotPath = join(userDataDir, "usage-snapshot.json");
+
+  return {
+    configPath,
+    snapshotPath,
+    async loadConfig(): Promise<WidgetConfig> {
+      const raw = await readJson(configPath);
+      const config = normalizeConfig(raw);
+      if (!raw) {
+        await writeJsonAtomic(configPath, config);
+      }
+      return config;
+    },
+    async saveConfig(config: WidgetConfig): Promise<void> {
+      await writeJsonAtomic(configPath, config);
+    },
+    async loadSnapshot(): Promise<UsageSnapshot | null> {
+      const raw = await readJson(snapshotPath);
+      return sanitizeUsageSnapshot(raw);
+    },
+    async saveSnapshot(snapshot: UsageSnapshot): Promise<void> {
+      const sanitized = sanitizeUsageSnapshot(snapshot);
+      if (!sanitized) {
+        throw new Error("快照校验失败，拒绝写入本地缓存");
+      }
+      await writeJsonAtomic(snapshotPath, sanitized);
+    },
+  };
+}
+
+export type WidgetStore = ReturnType<typeof createWidgetStore>;

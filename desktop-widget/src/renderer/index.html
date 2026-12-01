@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:;" />
+    <title>AI 用量追踪</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <header class="titlebar">
+        <div class="drag">
+          <h1>AI 用量追踪</h1>
+          <p id="meta" class="meta">正在读取本地缓存…</p>
+        </div>
+        <div class="controls">
+          <button id="pin-top" type="button" title="切换置顶">置顶</button>
+          <button id="pin-desktop" type="button" title="切换贴桌面">贴桌面</button>
+          <button id="hide" type="button" title="隐藏到托盘">隐藏</button>
+        </div>
+      </header>
+      <label class="opacity">
+        <span>透明度</span>
+        <input id="opacity" type="range" min="40" max="100" step="1" />
+      </label>
+      <main id="cards" class="cards"></main>
+    </div>
+    <script src="renderer.js"></script>
+  </body>
+</html>
