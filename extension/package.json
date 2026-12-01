@@ -6,13 +6,15 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@ai-usage-tracker/shared": "*"
   },
   "devDependencies": {
     "@types/chrome": "^0.0.287",
+    "@vitest/coverage-v8": "2.1.9",
     "esbuild": "^0.25.0",
     "typescript": "^5.7.3",
     "vitest": "^2.1.8"

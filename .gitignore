@@ -8,6 +8,8 @@ pnpm-debug.log*
 .pnpm-store/
 
 # 构建与测试产物
+.metrics/
+target/
 dist/
 out/
 build/

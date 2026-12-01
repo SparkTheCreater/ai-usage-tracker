@@ -5,5 +5,11 @@ export default defineConfig({
     environment: "node",
     include: ["tests/**/*.test.ts"],
     passWithNoTests: true,
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "lcov"],
+      reportsDirectory: "../coverage/extension",
+      include: ["src/**/*.ts"],
+    },
   },
 });
