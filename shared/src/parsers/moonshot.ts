@@ -71,31 +71,15 @@ function toYuanFromBillingUnit(value: number): number {
   return value / MOONSHOT_BILLING_UNITS_PER_YUAN;
 }
 
-/** 企业认证 Admin Key 的日账单。金额单位为 1 元 = 100,000。 */
-export function parseMoonshotDailyBills(payload: unknown, status?: number): MoonshotDailyBills {
-  if (isDataNotReady(payload, status)) {
-    return {
-      totalYuan: null,
-      dataNotReady: true,
-      dayCount: 0,
-      message: "今日账单尚未出账（通常在次日 07:00 前）",
-    };
-  }
-
-  const root = unwrapData(payload);
-  const items = Array.isArray(root)
+function dailyBillItems(root: unknown): unknown[] {
+  return Array.isArray(root)
     ? root
     : isRecord(root)
       ? asArray(root.items ?? root.bills ?? root.daily_bills ?? root.list)
       : [];
+}
 
-  if (items.length === 0) {
-    const total = firstNumber(root, ["total", "total_amount", "amount", "total_cost"]);
-    if (total !== undefined) {
-      return { totalYuan: toYuanFromBillingUnit(total), dataNotReady: false, dayCount: 0 };
-    }
-  }
-
+function sumDailyBillAmounts(items: unknown[]): { sum: number; count: number } {
   let sum = 0;
   let count = 0;
   for (const item of items) {
@@ -115,7 +99,30 @@ export function parseMoonshotDailyBills(payload: unknown, status?: number): Moon
       count += 1;
     }
   }
+  return { sum, count };
+}
 
+/** 企业认证 Admin Key 的日账单。金额单位为 1 元 = 100,000。 */
+export function parseMoonshotDailyBills(payload: unknown, status?: number): MoonshotDailyBills {
+  if (isDataNotReady(payload, status)) {
+    return {
+      totalYuan: null,
+      dataNotReady: true,
+      dayCount: 0,
+      message: "今日账单尚未出账（通常在次日 07:00 前）",
+    };
+  }
+
+  const root = unwrapData(payload);
+  const items = dailyBillItems(root);
+  if (items.length === 0) {
+    const total = firstNumber(root, ["total", "total_amount", "amount", "total_cost"]);
+    if (total !== undefined) {
+      return { totalYuan: toYuanFromBillingUnit(total), dataNotReady: false, dayCount: 0 };
+    }
+  }
+
+  const { sum, count } = sumDailyBillAmounts(items);
   return {
     totalYuan: count > 0 || items.length === 0 ? toYuanFromBillingUnit(sum) : 0,
     dataNotReady: false,
