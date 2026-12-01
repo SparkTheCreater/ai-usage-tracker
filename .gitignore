@@ -1,0 +1,45 @@
+# 依赖与包管理
+node_modules/
+package-lock.json.bak
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store/
+
+# 构建与测试产物
+dist/
+out/
+build/
+coverage/
+release/
+*.tsbuildinfo
+.cache/
+.turbo/
+.vite/
+.eslintcache
+
+# 环境与密钥（绝不入库）
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.key
+cookies.txt
+*cookie*
+*secret*
+!shared/src/**
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Electron / 日志
+*.log
+electron-builder.env
+desktop-widget/userData/
