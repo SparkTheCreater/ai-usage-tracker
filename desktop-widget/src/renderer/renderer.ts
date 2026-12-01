@@ -46,4 +46,10 @@ hideBtn.addEventListener("click", () => {
 });
 
 window.widget.onSnapshot(renderState);
-void window.widget.getState().then(renderState);
+void window.widget.getState().then(renderState).catch(() => {
+  cardsEl.innerHTML = renderCompactSheetHtml([]);
+  updatedEl.textContent = "";
+  syncEl.classList.remove("ok");
+  syncEl.title = "未同步";
+  syncEl.setAttribute("aria-label", "未同步");
+});

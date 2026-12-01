@@ -1,4 +1,4 @@
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -33,6 +33,13 @@ describe("本地持久化", () => {
       store.saveSnapshot({ hello: true } as never),
     ).rejects.toThrow(/校验失败/);
     expect(await store.loadSnapshot()).toBeNull();
+  });
+
+  it("损坏或无法解析的缓存快照应回退为空，而不抛出", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "ai-usage-"));
+    const store = createWidgetStore(dir);
+    await writeFile(store.snapshotPath, "{not-json", "utf8");
+    await expect(store.loadSnapshot()).resolves.toBeNull();
   });
 
   it("规范化透明度与窗口模式", () => {

@@ -7,6 +7,7 @@ import {
   formatCompactDateTime,
   formatCompactPeriod,
   makeCard,
+  ensureCompactSheetCards,
   renderCompactSheetHtml,
 } from "../src/index.js";
 
@@ -126,5 +127,38 @@ describe("精简展示", () => {
     expect(html).not.toContain("诊断");
     expect(html).not.toContain("按需计费");
     expect(html).not.toContain("第三方");
+  });
+
+  it("无快照或缺少某家服务时仍渲染四行骨架，而不是单独一个破折号", () => {
+    const empty = renderCompactSheetHtml([]);
+    expect(empty).toContain("DeepSeek");
+    expect(empty).toContain("Kimi");
+    expect(empty).toContain("Cursor");
+    expect(empty).toContain("Grok Bot");
+    expect(empty.match(/class="row"/g)?.length).toBe(4);
+    expect(empty).not.toBe('<div class="row"><div class="fallback">—</div></div>');
+    expect(empty).toContain('class="name">DeepSeek<');
+    expect(empty).toContain('class="fallback">—<');
+
+    const fromNull = renderCompactSheetHtml(undefined);
+    expect(fromNull.match(/class="row"/g)?.length).toBe(4);
+
+    const partial = renderCompactSheetHtml([
+      makeCard("deepseek", {
+        status: "ok",
+        metrics: [{ id: "balance", label: "余额", kind: "balance", value: 1, unit: "CNY" }],
+      }),
+    ]);
+    expect(partial).toContain("¥1.00");
+    expect(partial).toContain("Kimi");
+    expect(partial).toContain("Cursor");
+    expect(partial).toContain("Grok Bot");
+    expect(partial.match(/class="row"/g)?.length).toBe(4);
+    expect(ensureCompactSheetCards([]).map((card) => card.id)).toEqual([
+      "deepseek",
+      "moonshot",
+      "cursor",
+      "grok-bot",
+    ]);
   });
 });

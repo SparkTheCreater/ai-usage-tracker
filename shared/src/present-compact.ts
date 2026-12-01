@@ -1,6 +1,7 @@
+import { makeCard } from "./cards.js";
 import { formatCurrency, formatPercent } from "./format.js";
 import { getShanghaiDateTime } from "./periods.js";
-import type { BillingPeriod, ProviderCard, UsageMetric } from "./types.js";
+import { PROVIDER_ORDER, type BillingPeriod, type ProviderCard, type ProviderId, type UsageMetric } from "./types.js";
 
 /** 插件弹窗固定尺寸：刚好容纳顶部工具栏与四家紧凑模块，无纵向滚动。 */
 export const POPUP_WIDTH_PX = 340;
@@ -146,13 +147,19 @@ function renderBar(metric: UsageMetric): string {
   </div>`;
 }
 
-/** 生成四家服务共用的紧凑列表 HTML，供弹窗与桌面小组件使用。 */
-export function renderCompactSheetHtml(cards: ProviderCard[]): string {
-  if (cards.length === 0) {
-    return '<div class="row"><div class="fallback">—</div></div>';
-  }
+/** 无快照或缺少某家服务时，补齐四行骨架，避免只留下一个「—」。 */
+export function compactPlaceholderCard(id: ProviderId): ProviderCard {
+  return makeCard(id, { status: "unavailable", metrics: [] });
+}
 
-  return cards
+export function ensureCompactSheetCards(cards: ProviderCard[] | undefined | null): ProviderCard[] {
+  const byId = new Map((cards ?? []).map((card) => [card.id, card]));
+  return PROVIDER_ORDER.map((id) => byId.get(id) ?? compactPlaceholderCard(id));
+}
+
+/** 生成四家服务共用的紧凑列表 HTML，供弹窗与桌面小组件使用。 */
+export function renderCompactSheetHtml(cards: ProviderCard[] | undefined | null): string {
+  return ensureCompactSheetCards(cards)
     .map((card) => {
       const visible = card.metrics.filter(isCompactVisibleMetric);
       const amounts = visible.filter(
