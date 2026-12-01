@@ -308,7 +308,7 @@ function isRejectedDeepSeekCost(payload: unknown, status: DeepSeekConsoleStatus)
 }
 
 function preferredDeepSeekCostGroup(groups: Record<string, unknown>[]): Record<string, unknown> {
-  return groups.find((item) => String(item.currency ?? "").toUpperCase() === "CNY") ?? groups[0];
+  return groups.find((item) => String(item.currency ?? "").toUpperCase() === "CNY") ?? groups[0] ?? {};
 }
 
 function costFromBizDataGroups(root: unknown): number | undefined {
