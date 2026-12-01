@@ -130,6 +130,38 @@ async function fetchOfficialDailyBills(
   return { message: "官方日账单接口读取失败" };
 }
 
+function isConsoleUnauthorized(response: JsonResponse): boolean {
+  return (
+    response.status === 401 ||
+    response.status === 403 ||
+    (typeof response.data === "object" &&
+      response.data !== null &&
+      "code" in response.data &&
+      Number((response.data as { code?: unknown }).code) === 401)
+  );
+}
+
+async function refreshConsoleSession(
+  session: KimiConsoleSession,
+  origin: string,
+): Promise<boolean> {
+  const refresh = await fetchJson(kimiConsoleApiUrl(origin, "refreshToken"), {
+    headers: {
+      "Msh-Authorization": session.refreshToken ?? "",
+      Accept: "application/json",
+    },
+  });
+  const tokens = parseKimiConsoleRefresh(refresh.data);
+  if (!tokens.token) {
+    return false;
+  }
+  session.token = tokens.token;
+  session.refreshToken = tokens.refreshToken ?? session.refreshToken;
+  session.origin = origin;
+  await saveKimiConsoleSession(session);
+  return true;
+}
+
 async function requestConsole(
   session: KimiConsoleSession,
   origin: string,
@@ -140,31 +172,12 @@ async function requestConsole(
   const response = await fetchJson(kimiConsoleApiUrl(origin, endpoint, params), {
     headers: bearerHeaders(session.token),
   });
-  const unauthorized =
-    response.status === 401 ||
-    response.status === 403 ||
-    (typeof response.data === "object" &&
-      response.data !== null &&
-      "code" in response.data &&
-      Number((response.data as { code?: unknown }).code) === 401);
-
+  const unauthorized = isConsoleUnauthorized(response);
   if (unauthorized && session.refreshToken && !retried) {
-    const refresh = await fetchJson(kimiConsoleApiUrl(origin, "refreshToken"), {
-      headers: {
-        "Msh-Authorization": session.refreshToken,
-        Accept: "application/json",
-      },
-    });
-    const tokens = parseKimiConsoleRefresh(refresh.data);
-    if (tokens.token) {
-      session.token = tokens.token;
-      session.refreshToken = tokens.refreshToken ?? session.refreshToken;
-      session.origin = origin;
-      await saveKimiConsoleSession(session);
+    if (await refreshConsoleSession(session, origin)) {
       return requestConsole(session, origin, endpoint, params, true);
     }
   }
-
   return { ...response, unauthorized };
 }
 
