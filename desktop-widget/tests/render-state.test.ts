@@ -24,7 +24,8 @@ describe("小组件状态渲染", () => {
       config: { opacity: 0.8, alwaysOnTop: true, pinToDesktop: false },
       serverUrl: "http://127.0.0.1:47891",
     });
-    expect(els.cardsEl.innerHTML).toContain("DeepSeek");
+    expect(els.cardsEl.innerHTML).toContain("¥47.32");
+    expect(els.cardsEl.innerHTML).toContain("71%");
     expect(els.updatedEl.textContent).toContain("12/1");
     expect(els.syncEl.classList.contains("ok")).toBe(true);
     expect(els.opacityEl.value).toBe("80");

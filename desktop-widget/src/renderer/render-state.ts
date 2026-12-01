@@ -18,7 +18,7 @@ export interface WidgetViewElements {
 }
 
 export function renderWidgetState(elements: WidgetViewElements, state: WidgetState): void {
-  elements.cardsEl.innerHTML = renderCompactSheetHtml(state.snapshot?.cards ?? []);
+  elements.cardsEl.innerHTML = renderCompactSheetHtml(state.snapshot?.cards || []);
   elements.updatedEl.textContent = state.snapshot?.generatedAt
     ? formatCompactDateTime(new Date(state.snapshot.generatedAt))
     : "";
