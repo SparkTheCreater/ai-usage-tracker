@@ -60,17 +60,35 @@ function hasSessionToken(session?: KimiConsoleSession | null): session is KimiCo
   return Boolean(session && session.token);
 }
 
-async function fetchOfficialBalance(
-  apiKey: string,
-  preferredSite?: KimiPlatformSite,
-): Promise<OfficialBalanceResult> {
+function officialBalanceSiteOrder(preferredSite?: KimiPlatformSite): KimiPlatformSite[] {
   const order: KimiPlatformSite[] =
     preferredSite === "intl" ? ["intl", "cn"] : preferredSite === "cn" ? ["cn"] : ["cn", "intl"];
   // 有控制台登录站点时，只打对应官方 API，避免国内/国际 Key 混用导致 401。
   if (preferredSite) {
     order.splice(0, order.length, preferredSite);
   }
+  return order;
+}
 
+function officialBalanceFailure(
+  lastAuthError: boolean,
+  preferredSite: KimiPlatformSite | undefined,
+  lastError?: string,
+): OfficialBalanceResult {
+  if (lastAuthError && preferredSite) {
+    return {
+      error:
+        "API Key 与当前登录的开放平台站点不匹配（国内站 api.moonshot.cn，国际站 api.moonshot.ai）",
+    };
+  }
+  return { error: lastError };
+}
+
+async function fetchOfficialBalance(
+  apiKey: string,
+  preferredSite?: KimiPlatformSite,
+): Promise<OfficialBalanceResult> {
+  const order = officialBalanceSiteOrder(preferredSite);
   let lastAuthError = false;
   let lastError: string | undefined;
   for (const site of order) {
@@ -81,22 +99,14 @@ async function fetchOfficialBalance(
     if (response.ok) {
       return { balance: parseMoonshotBalance(response.data), site };
     }
+    lastError = statusMessage(response.status, "读取 Kimi 开放平台余额失败");
     if (response.status === 401 || response.status === 403) {
       lastAuthError = true;
-      lastError = statusMessage(response.status, "读取 Kimi 开放平台余额失败");
       continue;
     }
-    lastError = statusMessage(response.status, "读取 Kimi 开放平台余额失败");
     break;
   }
-
-  if (lastAuthError && preferredSite) {
-    return {
-      error:
-        "API Key 与当前登录的开放平台站点不匹配（国内站 api.moonshot.cn，国际站 api.moonshot.ai）",
-    };
-  }
-  return { error: lastError };
+  return officialBalanceFailure(lastAuthError, preferredSite, lastError);
 }
 
 async function fetchOfficialDailyBills(
