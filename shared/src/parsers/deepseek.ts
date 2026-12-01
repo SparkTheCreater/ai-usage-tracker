@@ -120,9 +120,9 @@ function deepSeekBizCode(payload: unknown): number | undefined {
 }
 
 function deepSeekPayloadMessage(payload: unknown): string | undefined {
-  const top = isRecord(payload) ? asString(payload.msg) ?? asString(payload.message) : undefined;
+  const top = isRecord(payload) ? asString(payload.msg) || asString(payload.message) : undefined;
   const nested = isRecord(payload) && isRecord(payload.data) ? asString(payload.data.biz_msg) : undefined;
-  return top ?? nested;
+  return top || nested;
 }
 
 function isDeepSeekUnauthorizedCode(code?: number): boolean {
@@ -190,8 +190,8 @@ function parseDeepSeekBalanceItem(item: unknown): DeepSeekBalanceInfo | undefine
   return {
     currency: String(item.currency ?? item.Currency ?? "CNY"),
     totalBalance,
-    grantedBalance: firstNumber(item, ["granted_balance", "grantedBalance"]) ?? 0,
-    toppedUpBalance: firstNumber(item, ["topped_up_balance", "toppedUpBalance"]) ?? 0,
+    grantedBalance: firstNumber(item, ["granted_balance", "grantedBalance"]) || 0,
+    toppedUpBalance: firstNumber(item, ["topped_up_balance", "toppedUpBalance"]) || 0,
   };
 }
 
@@ -209,7 +209,7 @@ export function parseDeepSeekBalance(payload: unknown): DeepSeekBalanceInfo[] {
 export function pickPreferredBalance(
   infos: DeepSeekBalanceInfo[],
 ): DeepSeekBalanceInfo | undefined {
-  return infos.find((item) => item.currency.toUpperCase() === "CNY") ?? infos[0];
+  return infos.find((item) => item.currency.toUpperCase() === "CNY") || infos[0];
 }
 
 function walletAmount(item: unknown): { currency: string; amount: number } | undefined {
@@ -235,7 +235,7 @@ function addWalletAmounts(
     if (!parsed) {
       continue;
     }
-    const current = byCurrency.get(parsed.currency) ?? { granted: 0, toppedUp: 0 };
+    const current = byCurrency.get(parsed.currency) || { granted: 0, toppedUp: 0 };
     current[field] += parsed.amount;
     byCurrency.set(parsed.currency, current);
   }
@@ -262,8 +262,8 @@ export function parseDeepSeekUserSummary(payload: unknown): DeepSeekBalanceInfo 
   }
 
   const byCurrency = new Map<string, WalletTotals>();
-  addWalletAmounts(byCurrency, asArray(root.normal_wallets ?? root.normalWallets), "toppedUp");
-  addWalletAmounts(byCurrency, asArray(root.bonus_wallets ?? root.bonusWallets), "granted");
+  addWalletAmounts(byCurrency, asArray(root.normal_wallets == null ? root.normalWallets : root.normal_wallets), "toppedUp");
+  addWalletAmounts(byCurrency, asArray(root.bonus_wallets == null ? root.bonusWallets : root.bonus_wallets), "granted");
 
   if (byCurrency.size === 0) {
     return pickPreferredBalance(parseDeepSeekBalance(payload));
@@ -282,9 +282,8 @@ export function parseDeepSeekUserSummary(payload: unknown): DeepSeekBalanceInfo 
   };
 }
 
-function sumSeriesCosts(series: unknown[]): number | undefined {
+function sumSeriesCosts(series: unknown[]): number {
   let sum = 0;
-  let found = false;
   for (const item of series) {
     if (!isRecord(item)) {
       continue;
@@ -296,11 +295,10 @@ function sumSeriesCosts(series: unknown[]): number | undefined {
         : asNumber(bucket);
       if (cost !== undefined) {
         sum += cost;
-        found = true;
       }
     }
   }
-  return found ? sum : undefined;
+  return sum;
 }
 
 function isRejectedDeepSeekCost(payload: unknown, status: DeepSeekConsoleStatus): boolean {
@@ -308,7 +306,11 @@ function isRejectedDeepSeekCost(payload: unknown, status: DeepSeekConsoleStatus)
 }
 
 function preferredDeepSeekCostGroup(groups: Record<string, unknown>[]): Record<string, unknown> {
-  return groups.find((item) => String(item.currency ?? "").toUpperCase() === "CNY") ?? groups[0] ?? {};
+  const cny = groups.find((item) => String(item.currency || "").toUpperCase() === "CNY");
+  if (cny) {
+    return cny;
+  }
+  return groups[0] as Record<string, unknown>;
 }
 
 function costFromBizDataGroups(root: unknown): number | undefined {
@@ -320,12 +322,12 @@ function costFromBizDataGroups(root: unknown): number | undefined {
     return 0;
   }
   const preferred = preferredDeepSeekCostGroup(groups);
-  return sumSeriesCosts(asArray(preferred?.series)) ?? 0;
+  return sumSeriesCosts(asArray(preferred.series));
 }
 
 function costFromRootSeries(root: unknown): number | undefined {
   if (isRecord(root) && Array.isArray(root.series)) {
-    return sumSeriesCosts(root.series) ?? 0;
+    return sumSeriesCosts(root.series);
   }
   return undefined;
 }
