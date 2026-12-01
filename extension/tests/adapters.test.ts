@@ -454,4 +454,149 @@ describe("Kimi 开放平台采集", () => {
     expect(result.card.message ?? "").toMatch(/站点不匹配|未能读取|API Key/);
     expect(result.card.metrics.find((item) => item.id === "balance")?.value).toBeCloseTo(10);
   });
+
+  it("控制台无组织时给出提示；服务端 5xx 时提示稍后重试", async () => {
+    stubChrome();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("endpoint=userInfo")) {
+          return jsonResponse({ code: 0, data: { name: "no-org" } });
+        }
+        return jsonResponse({ code: 0, data: {} });
+      }),
+    );
+    const missingOrg = await collectMoonshot({
+      apiKey: "",
+      history: [],
+      now,
+      session: { origin: "https://platform.moonshot.cn", token: "console-token" },
+    });
+    expect(missingOrg.card.status).toBe("unavailable");
+    expect(missingOrg.card.message).toContain("未能读取余额或本月花费");
+
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ error: "down" }, 503)));
+    const down = await collectMoonshot({
+      apiKey: "",
+      history: [],
+      now,
+      session: { origin: "https://platform.moonshot.cn", token: "console-token" },
+    });
+    expect(down.card.status).toBe("unavailable");
+    expect(down.card.message).toContain("未能读取余额或本月花费");
+  });
+
+  it("已登录但解析不到余额和花费时不编造数字", async () => {
+    stubChrome();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("endpoint=userInfo")) {
+          return jsonResponse({ code: 0, data: { organizations: [{ id: "org-1" }] } });
+        }
+        if (url.includes("endpoint=organizationAccountInfo")) {
+          return jsonResponse({ code: 0, data: {} });
+        }
+        return jsonResponse({ error: "no" }, 500);
+      }),
+    );
+    const result = await collectMoonshot({
+      apiKey: "",
+      history: [],
+      now,
+      session: { origin: "https://platform.moonshot.cn", token: "console-token" },
+    });
+    expect(result.card.status).toBe("unavailable");
+    expect(result.card.message).toContain("未能读取余额或本月花费");
+    expect(result.card.metrics).toEqual([]);
+  });
+
+  it("refresh 未返回新 token 时保持失效提示；官方余额非认证错误会停止重试", async () => {
+    stubChrome();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("endpoint=refreshToken")) {
+          return jsonResponse({ data: { rtoken: "only-refresh" } });
+        }
+        if (url.includes("endpoint=userInfo")) {
+          return jsonResponse({ code: 401 }, 401);
+        }
+        return jsonResponse({ error: "down" }, 503);
+      }),
+    );
+    const expired = await collectMoonshot({
+      apiKey: "",
+      history: [],
+      now,
+      session: {
+        origin: "https://platform.moonshot.cn",
+        token: "expired",
+        refreshToken: "rt",
+      },
+    });
+    expect(expired.card.status).toBe("unavailable");
+
+    const officialDown = await collectMoonshot({
+      apiKey: "sk-kimi",
+      history: [],
+      now,
+      session: null,
+    });
+    expect(officialDown.card.status).toBe("unavailable");
+    expect(officialDown.card.message).toContain("已配置 API Key，但未能读取余额");
+  });
+
+  it("Admin Key 遇到未出账或账单接口失败时保留提示，不编造花费", async () => {
+    stubChrome();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/v1/users/me/balance")) {
+          return jsonResponse({
+            data: { available_balance: 10, voucher_balance: 0, cash_balance: 10 },
+          });
+        }
+        if (url.includes("daily_bills")) {
+          return jsonResponse({ error: { type: "data_not_ready" } }, 200);
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+    const notReady = await collectMoonshot({
+      apiKey: "sk-admin-test",
+      history: [],
+      now,
+      session: null,
+    });
+    expect(notReady.card.metrics.find((item) => item.id === "balance")?.value).toBe(10);
+    expect(notReady.card.message ?? "").toContain("尚未出账");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/v1/users/me/balance")) {
+          return jsonResponse({
+            data: { available_balance: 10, voucher_balance: 0, cash_balance: 10 },
+          });
+        }
+        if (url.includes("daily_bills")) {
+          return jsonResponse({ error: "no" }, 500);
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+    const failed = await collectMoonshot({
+      apiKey: "sk-admin-test",
+      history: [],
+      now,
+      session: null,
+    });
+    expect(failed.card.message ?? "").toContain("官方日账单接口读取失败");
+  });
 });
