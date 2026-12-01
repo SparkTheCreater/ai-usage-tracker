@@ -197,3 +197,8 @@ describe("DeepSeek 解析器", () => {
     expect(summary?.grantedBalance).toBe(1);
     expect(summary?.totalBalance).toBe(6);
   });
+
+  it("兼容根节点就是 buckets 数组，以及数字形式的花费桶", () => {
+    expect(parseDeepSeekCost([{ cost: 1.2 }, 0.8, { total: 0.5 }])).toBeCloseTo(2.5);
+    expect(parseDeepSeekCost({ buckets: [2, { amount: 1 }] })).toBeCloseTo(3);
+  });

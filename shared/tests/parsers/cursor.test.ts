@@ -5,6 +5,7 @@ import {
   CURSOR_OTHERS_LABEL,
   CURSOR_TOTAL_LABEL,
   buildCursorCard,
+  cursorCentsToUsd,
   buildCursorMetrics,
   formatCursorPlanName,
   hasCursorUsageNumbers,
@@ -239,3 +240,15 @@ describe("Cursor 卡片与套餐名", () => {
     expect(card.period?.kind).toBe("subscription-cycle");
   });
 });
+
+  it("没有计费周期时仍可展示用量，且明确 usd/cents 字段名按规则换算", () => {
+    expect(cursorCentsToUsd(20.29, "usedUsd")).toBeCloseTo(20.29);
+    expect(cursorCentsToUsd(2029, "usedCents")).toBeCloseTo(20.29);
+    const card = buildCursorCard(
+      { membershipType: "pro", autoPercentUsed: 20 },
+      { now: new Date("2026-12-01T08:00:00.000Z") },
+    );
+    expect(card.period).toBeUndefined();
+    expect(card.status).toBe("ok");
+    expect(card.metrics.some((item) => item.kind === "progress")).toBe(true);
+  });

@@ -316,3 +316,36 @@ describe("控制台站点与账单回退", () => {
     expect(normalizeKimiLocalStorageValue("{not-json")).toBe("{not-json");
     expect(normalizeKimiLocalStorageValue(JSON.stringify(88))).toBe("88");
   });
+
+  it("日账单根节点可以是数组，非对象时不编造金额", () => {
+    const listed = parseMoonshotDailyBills([{ amount: 100_000 }, { amount: 200_000 }]);
+    expect(listed.totalYuan).toBeCloseTo(3);
+    const empty = parseMoonshotDailyBills({ data: 1 });
+    expect(empty.dayCount).toBe(0);
+  });
+
+  it("userInfo 在 data 非对象时返回空组织列表", () => {
+    expect(parseKimiConsoleUserInfo({ code: 0, data: 0 })).toEqual({ organizationIds: [] });
+  });
+
+  it("组织账户 data 非对象时不编造余额", () => {
+    expect(parseKimiOrganizationAccountInfo({ code: 0, data: "nope" })).toBeUndefined();
+  });
+
+  it("月账单跳过无日期和无金额的行，未匹配时花费为 0", () => {
+    const now = new Date("2026-12-15T08:00:00+08:00");
+    const monthly = parseKimiOrganizationMonthlyBills(
+      {
+        code: 0,
+        data: [
+          { amount: 100_000 },
+          { month: "2026-11-01", recharge_fee: 900_000 },
+          { month: "2026-12-01" },
+        ],
+      },
+      now,
+    );
+    expect(monthly.fetched).toBe(true);
+    expect(monthly.matched).toBe(false);
+    expect(monthly.totalYuan).toBe(0);
+  });
