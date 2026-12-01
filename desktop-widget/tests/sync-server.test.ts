@@ -188,3 +188,34 @@ describe("本机同步服务", () => {
       await server.close();
     }
   });
+
+  it("默认绑定回环地址；非 Error 失败返回通用 500；重复关闭会被拒绝", async () => {
+    const token = generateSyncToken();
+    const server = await createSyncServer({
+      port: 0,
+      token,
+      getSnapshot: () => null,
+      onSnapshot: async () => {
+        throw "boom";
+      },
+    });
+    try {
+      expect(server.url.startsWith("http://127.0.0.1:")).toBe(true);
+      const snapshot = generateDemoSnapshot(new Date("2026-12-01T08:00:00.000Z"));
+      const failed = await fetch(`${server.url}${SYNC_PATH}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          [SYNC_TOKEN_HEADER]: token,
+        },
+        body: JSON.stringify(snapshot),
+      });
+      expect(failed.status).toBe(500);
+      const body = await failed.json();
+      expect(body.message).toBe("服务器内部错误");
+      expect(JSON.stringify(body)).not.toContain(token);
+    } finally {
+      await server.close();
+    }
+    await expect(server.close()).rejects.toBeTruthy();
+  });
