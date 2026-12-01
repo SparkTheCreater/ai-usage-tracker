@@ -9,16 +9,7 @@ import {
   type ProviderCard,
 } from "@ai-usage-tracker/shared";
 import { fetchJson, statusMessage } from "../http.js";
-
-const CURSOR_ORIGIN = "https://cursor.com";
-
-async function getCursorSessionCookie(): Promise<string | undefined> {
-  const cookie = await chrome.cookies.get({
-    url: CURSOR_ORIGIN,
-    name: "WorkosCursorSessionToken",
-  });
-  return cookie?.value ? cookie.value : undefined;
-}
+import { CURSOR_ORIGIN, getCursorSessionCookie } from "./cursor-session.js";
 
 async function cursorRequest(path: string, method: "GET" | "POST"): Promise<ReturnType<typeof fetchJson>> {
   const cookie = await getCursorSessionCookie();

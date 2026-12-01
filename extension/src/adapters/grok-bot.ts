@@ -9,18 +9,10 @@ import {
   type ProviderCard,
 } from "@ai-usage-tracker/shared";
 import { fetchJson, statusMessage } from "../http.js";
+import { CURSOR_ORIGIN, getCursorSessionCookie } from "./cursor-session.js";
 
-const CURSOR_ORIGIN = "https://cursor.com";
 export const GROK_BOT_GUIDANCE =
   "暂时无法获取 Grok Bot 用量。请到 Grok Bot 设置 → Usage & billing（或打开 cursor.com/dashboard）查看。";
-
-async function getCursorSessionCookie(): Promise<string | undefined> {
-  const cookie = await chrome.cookies.get({
-    url: CURSOR_ORIGIN,
-    name: "WorkosCursorSessionToken",
-  });
-  return cookie?.value ? cookie.value : undefined;
-}
 
 export async function collectGrokBot(now: Date = new Date()): Promise<ProviderCard> {
   try {
