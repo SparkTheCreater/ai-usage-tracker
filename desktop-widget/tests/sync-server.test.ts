@@ -1,0 +1,120 @@
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  generateDemoSnapshot,
+  SYNC_TOKEN_HEADER,
+  type UsageSnapshot,
+} from "@ai-usage-tracker/shared";
+import { createWidgetStore } from "../src/persist.js";
+import { createSyncServer } from "../src/sync-server.js";
+import { generateSyncToken } from "../src/token.js";
+
+async function withServer(
+  run: (ctx: {
+    url: string;
+    token: string;
+    store: ReturnType<typeof createWidgetStore>;
+    current: { snapshot: UsageSnapshot | null };
+  }) => Promise<void>,
+): Promise<void> {
+  const token = generateSyncToken();
+  const store = createWidgetStore(await mkdtemp(join(tmpdir(), "ai-usage-")));
+  const current: { snapshot: UsageSnapshot | null } = { snapshot: null };
+  const server = await createSyncServer({
+    host: "127.0.0.1",
+    port: 0,
+    token,
+    getSnapshot: () => current.snapshot,
+    onSnapshot: async (snapshot) => {
+      current.snapshot = snapshot;
+      await store.saveSnapshot(snapshot);
+    },
+  });
+  try {
+    await run({ url: server.url, token, store, current });
+  } finally {
+    await server.close();
+  }
+}
+
+describe("本机同步服务", () => {
+  it("只绑定回环地址，健康检查无需 Token", async () => {
+    await withServer(async ({ url }) => {
+      expect(url.startsWith("http://127.0.0.1:")).toBe(true);
+      const response = await fetch(`${url}/api/health`);
+      expect(response.ok).toBe(true);
+      expect(await response.json()).toEqual({ ok: true });
+    });
+  });
+
+  it("缺少或错误的 X-Sync-Token 一律返回 401", async () => {
+    await withServer(async ({ url, token }) => {
+      const missing = await fetch(`${url}/api/usage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(generateDemoSnapshot()),
+      });
+      expect(missing.status).toBe(401);
+
+      const wrong = await fetch(`${url}/api/usage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", [SYNC_TOKEN_HEADER]: `${token}00` },
+        body: JSON.stringify(generateDemoSnapshot()),
+      });
+      expect(wrong.status).toBe(401);
+    });
+  });
+
+  it("合法快照推送成功后会持久化，并剥掉密钥字段", async () => {
+    await withServer(async ({ url, token, store, current }) => {
+      const snapshot = generateDemoSnapshot(new Date("2026-12-01T08:00:00.000Z"));
+      const response = await fetch(`${url}/api/usage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", [SYNC_TOKEN_HEADER]: token },
+        body: JSON.stringify({ ...snapshot, apiKey: "sk-should-not-persist", cookie: "secret" }),
+      });
+      expect(response.status).toBe(200);
+      expect(current.snapshot?.generatedAt).toBe(snapshot.generatedAt);
+      expect(current.snapshot).not.toHaveProperty("apiKey");
+      const loaded = await store.loadSnapshot();
+      expect(loaded?.cards.map((card) => card.id)).toContain("grok-bot");
+      expect(JSON.stringify(loaded)).not.toContain("sk-should-not-persist");
+
+      const readBack = await fetch(`${url}/api/usage`, {
+        headers: { [SYNC_TOKEN_HEADER]: token },
+      });
+      const body = (await readBack.json()) as { ok: boolean; snapshot: UsageSnapshot };
+      expect(body.ok).toBe(true);
+      expect(body.snapshot.demo).toBe(true);
+    });
+  });
+
+  it("拒绝非法 JSON 或无效快照", async () => {
+    await withServer(async ({ url, token }) => {
+      const invalidJson = await fetch(`${url}/api/usage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", [SYNC_TOKEN_HEADER]: token },
+        body: "{",
+      });
+      expect(invalidJson.status).toBe(400);
+
+      const invalidSnapshot = await fetch(`${url}/api/usage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", [SYNC_TOKEN_HEADER]: token },
+        body: JSON.stringify({ apiKey: "sk-only" }),
+      });
+      expect(invalidSnapshot.status).toBe(400);
+    });
+  });
+
+  it("响应 CORS 预检，方便浏览器插件跨源推送", async () => {
+    await withServer(async ({ url }) => {
+      const response = await fetch(`${url}/api/usage`, { method: "OPTIONS" });
+      expect(response.status).toBe(204);
+      expect(response.headers.get("access-control-allow-origin")).toBe("*");
+      expect(response.headers.get("access-control-allow-headers")).toContain("X-Sync-Token");
+    });
+  });
+});

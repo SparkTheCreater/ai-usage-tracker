@@ -1,0 +1,112 @@
+# AI 用量追踪
+
+同时查看 DeepSeek、Kimi、Cursor 订阅和 Grok Bot 的用量，并把结果同步到本机桌面小组件。
+
+浏览器插件负责采集数据，桌面小组件负责常驻展示。两端只通过本机回环地址交换**已经脱敏的用量快照**，不会传输 API Key、Cookie 或登录凭证。
+
+四家服务使用各自独立的计费周期，界面上不会把它们混成同一个「本月」。
+
+## 仓库结构
+
+```
+ai-usage-tracker/
+  shared/            共用类型、上海时区周期、余额快照估算、各家响应解析
+  extension/         Chrome / Edge Manifest V3 浏览器插件
+  desktop-widget/    Electron 轻量无边框桌面小组件
+```
+
+## 环境要求
+
+- Node.js 20 或更高版本
+- Chrome 或 Edge（用于加载插件）
+- Windows、macOS 或 Linux（用于运行桌面小组件）
+
+## 安装与构建
+
+```bash
+npm install
+npm run build
+npm test
+```
+
+如果安装 Electron 时提示需要批准 `install scripts`，在项目目录执行一次 `npm install-scripts approve electron`（以及必要时的 `esbuild`），否则桌面小组件能构建，但可能无法启动。
+
+## 使用方法
+
+### 1. 启动桌面小组件
+
+```bash
+npm start -w @ai-usage-tracker/desktop-widget
+```
+
+小组件启动后会监听 `127.0.0.1:47891`，并在系统托盘显示图标。在托盘菜单中选择「复制同步 Token」。
+
+关闭窗口只会隐藏到托盘，不会退出。需要退出时请用托盘菜单里的「退出」。
+
+### 2. 加载浏览器插件
+
+1. 打开 Chrome / Edge 的扩展程序页面，开启「开发者模式」。
+2. 选择「加载已解压的扩展程序」，目录选 `extension/dist`。
+3. 点击工具栏图标进入「设置」，把刚才复制的同步 Token 粘贴进去。
+4. 按需填写 DeepSeek、Kimi / Moonshot 的 API Key。
+5. 若只想先看效果，打开「演示模式」即可生成贴近真实数据的模拟快照，并同步到桌面小组件。
+
+插件会按设定的间隔自动刷新，也可以在弹窗里点「刷新」。
+
+## 四家数据怎么算
+
+| 服务 | 周期 | 如何取值 | 降级策略 |
+| --- | --- | --- | --- |
+| DeepSeek | 北京时间自然月 | 官方 API Key 查余额；已登录 `platform.deepseek.com` 时读取本月花费 | 未登录控制台时，用本地每日余额快照估算，并标注「估算」。若周期内出现充值（余额回升），会提示估算可能偏差 |
+| Kimi 开放平台 | 北京时间自然月 | 官方 API Key 查余额。以 `sk-admin-` 开头的企业认证 Admin Key 还可拉取日账单（1 元 = 100,000 单位） | 个人 Key 或日账单未出账（通常次日 07:00 前返回 `data_not_ready`）时，改用余额快照估算 |
+| Kimi 网页会员 | 会员自身周期 | 可选。复用你在 `kimi.com` 的登录态，读取额度占用和到期时间 | 非官方接口。未登录或接口失败时优雅降级，不编造数字 |
+| Cursor 订阅 | 你的订阅周期（不是自然月） | 复用 `cursor.com` 登录 Cookie，展示周期起止、第一方模型池、第三方模型池，以及按需计费 | 未登录或字段缺失时显示说明，不把 Cursor 的月度双池和 Grok Bot 混在一起 |
+| Grok Bot | 独立的周额度周期 | 复用同一套 `cursor.com` 登录态，读取本周已用比例和下次重置时间（按北京时间显示） | 非官方接口。失败或字段为空时，提示到「Grok Bot 设置 → Usage & billing」（或 [cursor.com/dashboard](https://cursor.com/dashboard)）查看，绝不编造数字 |
+
+补充说明：
+
+- 所有时间展示均使用 `Asia/Shanghai`（UTC+8，无夏令时）。
+- DeepSeek 的本月花费需要至少打开并登录一次 [platform.deepseek.com](https://platform.deepseek.com)，插件会从页面读取控制台会话。
+- Cursor 和 Grok Bot 需要在**同一个浏览器**里登录 [cursor.com](https://cursor.com)。
+
+## 安全约定
+
+- API Key 和同步 Token 只保存在本机的 `chrome.storage.local`，不会写入 `sync` 存储，也不会保存账号密码。
+- 插件推送给小组件的 JSON 只包含归一化后的用量卡片；服务端还会再次剥离疑似密钥字段并校验结构。
+- 同步服务只绑定 `127.0.0.1`，请求必须携带 `X-Sync-Token`。
+- 请不要把真实 API Key、Cookie 或 `.env` 提交到 Git 仓库。
+
+## 常用命令
+
+```bash
+npm run build        # 构建共享库、插件和桌面小组件
+npm test             # 先构建共享库，再跑全部单元测试
+npm run typecheck    # TypeScript 类型检查
+```
+
+单独开发：
+
+```bash
+npm run build -w @ai-usage-tracker/extension
+npm start -w @ai-usage-tracker/desktop-widget
+```
+
+修改插件源码后需要重新构建，然后在扩展程序页面点击刷新。桌面小组件改完后重新执行 `npm start -w @ai-usage-tracker/desktop-widget`。
+
+## 常见问题
+
+**桌面小组件一直显示「等待插件同步」**  
+先确认小组件正在运行，再检查插件设置里的 Token 是否和托盘菜单复制的完全一致。
+
+**DeepSeek 只有余额，没有本月花费**  
+打开并登录 `platform.deepseek.com` 后再刷新。若仍未登录，卡片会改用余额快照估算。
+
+**Cursor 或 Grok Bot 显示暂不可用**  
+在安装了本插件的浏览器中登录 `cursor.com` 后重试。Grok Bot 使用非官方接口，若接口变更，请以客户端设置页或 Dashboard 为准。
+
+**端口 47891 被占用**  
+小组件会提示无法监听该端口。请关闭占用进程后再启动，插件只会向这个固定端口推送。
+
+## 开发说明
+
+`shared` 中的解析器和周期计算是纯函数，全部有单元测试覆盖。桌面端把同步服务和本地持久化抽成了独立模块，可在无图形界面的 Linux 环境下测试。插件适配器会吞掉单家失败，避免一家接口异常导致其余卡片空白。
