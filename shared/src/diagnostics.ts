@@ -71,9 +71,6 @@ function walkRecord(
       continue;
     }
     walk(item, joinPath(prefix, key), depth + 1, entries, maxEntries);
-    if (entries.length >= maxEntries) {
-      return;
-    }
   }
 }
 
@@ -120,7 +117,7 @@ export function summarizeDiagnosticFields(
   options: { prefix?: string; maxEntries?: number } = {},
 ): DiagnosticField[] {
   const entries: DiagnosticField[] = [];
-  walk(value, options.prefix ?? "", 0, entries, options.maxEntries ?? DEFAULT_MAX_ENTRIES);
+  walk(value, options.prefix || "", 0, entries, options.maxEntries == null ? DEFAULT_MAX_ENTRIES : options.maxEntries);
   return entries;
 }
 
