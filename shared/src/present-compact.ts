@@ -4,11 +4,11 @@ import type { BillingPeriod, ProviderCard, UsageMetric } from "./types.js";
 
 /** 插件弹窗固定尺寸：刚好容纳顶部工具栏与四家紧凑模块，无纵向滚动。 */
 export const POPUP_WIDTH_PX = 340;
-export const POPUP_HEIGHT_PX = 324;
+export const POPUP_HEIGHT_PX = 341;
 
 /** 桌面小组件窗口尺寸（含 8px 透明边距），内部不可滚动。 */
 export const WIDGET_WINDOW_WIDTH_PX = 356;
-export const WIDGET_WINDOW_HEIGHT_PX = 348;
+export const WIDGET_WINDOW_HEIGHT_PX = 357;
 
 export function formatCompactDate(date: Date): string {
   const { month, day } = getShanghaiDateTime(date);
