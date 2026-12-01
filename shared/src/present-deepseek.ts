@@ -37,6 +37,170 @@ export interface DeepSeekPresentationInput {
   diagnostics?: DiagnosticField[];
 }
 
+interface DeepSeekSpendState {
+  spendValue: number | undefined;
+  estimated: boolean;
+  spendNote?: string;
+  spendSource?: DeepSeekSpendSource;
+  status: CardStatus;
+  messages: string[];
+}
+
+function degradeIfOk(status: CardStatus): CardStatus {
+  return status === "ok" ? "degraded" : status;
+}
+
+function joinedNote(parts: string[]): string | undefined {
+  return parts.length > 0 ? parts.join(" · ") : undefined;
+}
+
+function joinedMessages(messages: string[]): string | undefined {
+  return messages.length > 0 ? messages.join("。") : undefined;
+}
+
+function balanceCurrency(balance?: DeepSeekBalanceInfo): string {
+  return balance?.currency ?? "CNY";
+}
+
+function resolveDeepSeekSpend(input: DeepSeekPresentationInput): DeepSeekSpendState {
+  const spendValue = input.costFromConsole ? input.cost : undefined;
+  const spendSource = input.spendSource ?? (input.costFromConsole ? "console-session" : undefined);
+  if (spendValue === undefined && input.estimate) {
+    return spendStateFromEstimate(input.estimate);
+  }
+  if (spendValue === undefined && input.cost !== undefined) {
+    return {
+      spendValue: input.cost,
+      estimated: false,
+      spendSource,
+      status: "ok",
+      messages: [],
+    };
+  }
+  return { spendValue, estimated: false, spendSource, status: "ok", messages: [] };
+}
+
+function spendStateFromEstimate(estimate: SpendEstimate): DeepSeekSpendState {
+  const messages: string[] = [];
+  if (estimate.warning) {
+    messages.push(estimate.warning);
+  }
+  return {
+    spendValue: estimate.amount ?? undefined,
+    estimated: true,
+    spendNote: estimate.warning,
+    spendSource: "balance-estimate",
+    status: estimate.amount === null ? "degraded" : "estimated",
+    messages,
+  };
+}
+
+function deepSeekMissingDataMessage(input: DeepSeekPresentationInput): string {
+  if (input.hasUserToken) {
+    return input.consoleUnauthorized
+      ? DEEPSEEK_CONSOLE_EXPIRED_MESSAGE
+      : DEEPSEEK_CONSOLE_FETCH_FAILED_MESSAGE;
+  }
+  return input.hasApiKey ? "已配置 API Key，但未能读取余额或花费" : DEEPSEEK_NOT_CONFIGURED_MESSAGE;
+}
+
+function presentDeepSeekMissingUsage(input: DeepSeekPresentationInput, now: Date): ProviderCard {
+  return withUpdatedAt(
+    makeCard("deepseek", {
+      status: input.hasApiKey || input.hasUserToken ? "unavailable" : "not-configured",
+      period: input.period,
+      message: deepSeekMissingDataMessage(input),
+      metrics: [],
+      diagnostics: input.diagnostics,
+    }),
+    now,
+  );
+}
+
+function appendDeepSeekBalanceWarnings(
+  input: DeepSeekPresentationInput,
+  hasBalance: boolean,
+  status: CardStatus,
+  messages: string[],
+): { status: CardStatus; messages: string[] } {
+  if (!hasBalance && input.hasUserToken) {
+    messages = [
+      ...messages,
+      input.consoleUnauthorized
+        ? DEEPSEEK_CONSOLE_EXPIRED_MESSAGE
+        : "未能读取余额，请刷新 platform.deepseek.com 后再试",
+    ];
+    return { status: degradeIfOk(status), messages };
+  }
+  if (!hasBalance && !input.hasApiKey) {
+    messages = [...messages, DEEPSEEK_BALANCE_HINT];
+  }
+  return { status, messages };
+}
+
+function appendDeepSeekSpendWarnings(
+  input: DeepSeekPresentationInput,
+  hasBalance: boolean,
+  spend: DeepSeekSpendState,
+  status: CardStatus,
+  messages: string[],
+): { status: CardStatus; messages: string[] } {
+  if (input.hasUserToken && input.costFromConsole !== true && input.cost === undefined && !spend.estimated) {
+    messages = [...messages, "已登录控制台，但未能解析本月花费。请刷新控制台或先打开用量页一次"];
+    status = degradeIfOk(status);
+  }
+  if (!hasBalance && spend.spendValue !== undefined) {
+    status = degradeIfOk(status);
+  }
+  return { status, messages };
+}
+
+function buildDeepSeekBalanceMetric(
+  balance: DeepSeekBalanceInfo,
+  source?: DeepSeekBalanceSource,
+): UsageMetric {
+  const parts: string[] = [];
+  if (balance.grantedBalance || balance.toppedUpBalance) {
+    parts.push(`赠送 ${balance.grantedBalance} / 充值 ${balance.toppedUpBalance}`);
+  }
+  const label = usageSourceLabel(source);
+  if (label) {
+    parts.push(`来源：${label}`);
+  }
+  return {
+    id: "balance",
+    label: "余额",
+    kind: "balance",
+    value: balance.totalBalance,
+    unit: balance.currency,
+    note: joinedNote(parts),
+  };
+}
+
+function buildDeepSeekSpendMetric(
+  spend: DeepSeekSpendState,
+  currency: string,
+): UsageMetric {
+  const spendNotes: string[] = [];
+  if (spend.spendNote) {
+    spendNotes.push(spend.spendNote);
+  }
+  const spendSourceLabel = usageSourceLabel(spend.spendSource);
+  if (spendSourceLabel) {
+    spendNotes.push(`来源：${spendSourceLabel}`);
+  }
+  return {
+    id: "spend",
+    label: "本月花费",
+    kind: "spend",
+    value: spend.spendValue,
+    unit: currency,
+    estimated: spend.estimated || undefined,
+    note: joinedNote(spendNotes),
+    text: spend.spendValue === undefined ? "暂无数据" : undefined,
+  };
+}
+
 export function presentDeepSeekUsage(input: DeepSeekPresentationInput): ProviderCard {
   const now = input.now ?? new Date();
 
@@ -44,110 +208,26 @@ export function presentDeepSeekUsage(input: DeepSeekPresentationInput): Provider
     return withUpdatedAt(notConfiguredCard("deepseek", DEEPSEEK_NOT_CONFIGURED_MESSAGE), now);
   }
 
+  const spend = resolveDeepSeekSpend(input);
   const hasBalance = input.balance !== undefined;
-  let spendValue = input.costFromConsole ? input.cost : undefined;
-  let estimated = false;
-  let spendNote: string | undefined;
-  let spendSource = input.spendSource ?? (input.costFromConsole ? "console-session" : undefined);
-  let status: CardStatus = "ok";
-  const messages: string[] = [];
-
-  if (spendValue === undefined && input.estimate) {
-    estimated = true;
-    spendValue = input.estimate.amount ?? undefined;
-    spendNote = input.estimate.warning;
-    spendSource = "balance-estimate";
-    status = input.estimate.amount === null ? "degraded" : "estimated";
-    if (input.estimate.warning) {
-      messages.push(input.estimate.warning);
-    }
-  } else if (spendValue === undefined && input.cost !== undefined) {
-    spendValue = input.cost;
+  if (!hasBalance && spend.spendValue === undefined) {
+    return presentDeepSeekMissingUsage(input, now);
   }
 
-  if (!hasBalance && spendValue === undefined) {
-    const message = input.hasUserToken
-      ? input.consoleUnauthorized
-        ? DEEPSEEK_CONSOLE_EXPIRED_MESSAGE
-        : DEEPSEEK_CONSOLE_FETCH_FAILED_MESSAGE
-      : input.hasApiKey
-        ? "已配置 API Key，但未能读取余额或花费"
-        : DEEPSEEK_NOT_CONFIGURED_MESSAGE;
-    return withUpdatedAt(
-      makeCard("deepseek", {
-        status: input.hasApiKey || input.hasUserToken ? "unavailable" : "not-configured",
-        period: input.period,
-        message,
-        metrics: [],
-        diagnostics: input.diagnostics,
-      }),
-      now,
-    );
-  }
-
-  if (!hasBalance && input.hasUserToken) {
-    messages.push(
-      input.consoleUnauthorized
-        ? DEEPSEEK_CONSOLE_EXPIRED_MESSAGE
-        : "未能读取余额，请刷新 platform.deepseek.com 后再试",
-    );
-    status = status === "ok" ? "degraded" : status;
-  } else if (!hasBalance && !input.hasApiKey) {
-    messages.push(DEEPSEEK_BALANCE_HINT);
-  }
-  if (input.hasUserToken && input.costFromConsole !== true && input.cost === undefined && !estimated) {
-    messages.push("已登录控制台，但未能解析本月花费。请刷新控制台或先打开用量页一次");
-    status = status === "ok" ? "degraded" : status;
-  }
+  let { status, messages } = appendDeepSeekBalanceWarnings(input, hasBalance, spend.status, spend.messages);
+  ({ status, messages } = appendDeepSeekSpendWarnings(input, hasBalance, spend, status, messages));
 
   const metrics: UsageMetric[] = [];
   if (input.balance) {
-    const parts: string[] = [];
-    if (input.balance.grantedBalance || input.balance.toppedUpBalance) {
-      parts.push(`赠送 ${input.balance.grantedBalance} / 充值 ${input.balance.toppedUpBalance}`);
-    }
-    const source = usageSourceLabel(input.balanceSource);
-    if (source) {
-      parts.push(`来源：${source}`);
-    }
-    metrics.push({
-      id: "balance",
-      label: "余额",
-      kind: "balance",
-      value: input.balance.totalBalance,
-      unit: input.balance.currency,
-      note: parts.length > 0 ? parts.join(" · ") : undefined,
-    });
+    metrics.push(buildDeepSeekBalanceMetric(input.balance, input.balanceSource));
   }
-
-  const spendNotes: string[] = [];
-  if (spendNote) {
-    spendNotes.push(spendNote);
-  }
-  const spendSourceLabel = usageSourceLabel(spendSource);
-  if (spendSourceLabel) {
-    spendNotes.push(`来源：${spendSourceLabel}`);
-  }
-  metrics.push({
-    id: "spend",
-    label: "本月花费",
-    kind: "spend",
-    value: spendValue,
-    unit: input.balance?.currency ?? "CNY",
-    estimated: estimated || undefined,
-    note: spendNotes.length > 0 ? spendNotes.join(" · ") : undefined,
-    text: spendValue === undefined ? "暂无数据" : undefined,
-  });
-
-  if (!hasBalance && spendValue !== undefined) {
-    status = status === "ok" ? "degraded" : status;
-  }
+  metrics.push(buildDeepSeekSpendMetric(spend, balanceCurrency(input.balance)));
 
   return withUpdatedAt(
     makeCard("deepseek", {
       status,
       period: input.period,
-      message: messages.length > 0 ? messages.join("。") : undefined,
+      message: joinedMessages(messages),
       metrics,
       diagnostics: input.diagnostics,
     }),
