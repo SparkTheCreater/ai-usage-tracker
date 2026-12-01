@@ -147,3 +147,47 @@ describe("Kimi / Moonshot 开放平台展示与免 Key 降级", () => {
     expect(card.metrics.find((item) => item.id === "balance")?.unit).toBe("USD");
     expect(card.metrics.find((item) => item.id === "spend")?.unit).toBe("USD");
   });
+
+  it("仅现金或仅来源时仍展示余额备注，并尊重显式币种与传入时间", () => {
+    const cashOnly = presentMoonshotUsage({
+      hasApiKey: true,
+      hasConsoleSession: false,
+      period,
+      now,
+      balance: { availableBalance: 10, cashBalance: 10, voucherBalance: 0 },
+      balanceSource: "official-api",
+    });
+    expect(cashOnly.metrics.find((item) => item.id === "balance")?.note).toContain("现金 10 / 代金券 0");
+    expect(cashOnly.updatedAt).toBe(now.toISOString());
+
+    const sourceOnly = presentMoonshotUsage({
+      hasApiKey: true,
+      hasConsoleSession: false,
+      period,
+      now,
+      balance: { availableBalance: 0, cashBalance: 0, voucherBalance: 0 },
+      balanceSource: "official-api",
+    });
+    expect(sourceOnly.metrics.find((item) => item.id === "balance")?.note).toBe("来源：官方 API");
+
+    const usd = presentMoonshotUsage({
+      hasApiKey: true,
+      hasConsoleSession: false,
+      period,
+      now,
+      currency: "USD",
+      site: "cn",
+      balance: { availableBalance: 8, cashBalance: 8, voucherBalance: 0 },
+    });
+    expect(usd.metrics.find((item) => item.id === "balance")?.unit).toBe("USD");
+
+    const noNote = presentMoonshotUsage({
+      hasApiKey: true,
+      hasConsoleSession: false,
+      period,
+      now,
+      balance: { availableBalance: 0, cashBalance: 0, voucherBalance: 0 },
+    });
+    expect(noNote.metrics.find((item) => item.id === "balance")?.note).toBeUndefined();
+    expect(noNote.message).toBeUndefined();
+  });

@@ -42,7 +42,7 @@ function joinedMessages(messages: string[]): string | undefined {
 }
 
 function resolveMoonshotCurrency(input: MoonshotPresentationInput): "CNY" | "USD" {
-  return input.currency ?? (input.site ? currencyForKimiSite(input.site) : "CNY");
+  return input.currency || (input.site ? currencyForKimiSite(input.site) : "CNY");
 }
 
 function presentMoonshotMissingUsage(input: MoonshotPresentationInput, now: Date): ProviderCard {
@@ -99,7 +99,7 @@ function buildMoonshotBalanceMetric(
 }
 
 export function presentMoonshotUsage(input: MoonshotPresentationInput): ProviderCard {
-  const now = input.now ?? new Date();
+  const now = input.now || new Date();
   const currency = resolveMoonshotCurrency(input);
 
   if (!input.hasApiKey && !input.hasConsoleSession) {
