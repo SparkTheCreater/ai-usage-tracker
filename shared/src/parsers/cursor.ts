@@ -201,12 +201,12 @@ function firstNumberWithPath(
   return undefined;
 }
 
-function parseOnDemandFromObject(source: Record<string, unknown>, generic = false): {
+function parseOnDemandFromObject(source: Record<string, unknown>, generic: boolean): {
   used?: number;
   currency?: string;
 } {
   const currency =
-    firstString(source, generic ? ["currency"] : ["onDemandCurrency", "currency", "on_demand_currency"]) ?? "USD";
+    firstString(source, generic ? ["currency"] : ["onDemandCurrency", "currency", "on_demand_currency"]) || "USD";
 
   const cents = firstNumberWithPath(source, [
     "usedCents",
@@ -266,7 +266,7 @@ function parseOnDemand(roots: Record<string, unknown>[]): {
 type CursorSpendPool = { used?: number; limit?: number; percent?: number };
 
 function firstTimestampAcross(roots: Record<string, unknown>[], paths: string[]): Date | undefined {
-  return parseTimestamp(firstStringAcross(roots, paths) ?? firstNumberAcross(roots, paths)) ?? undefined;
+  return parseTimestamp(firstStringAcross(roots, paths) || firstNumberAcross(roots, paths)) || undefined;
 }
 
 function cursorPoolPercents(
@@ -367,7 +367,7 @@ export function formatCursorPlanName(raw?: string): string {
     hobby: "Hobby",
     enterprise: "Enterprise",
   };
-  const pretty = map[normalized.toLowerCase()] ?? normalized;
+  const pretty = map[normalized.toLowerCase()] || normalized;
   return pretty.toLowerCase().startsWith("cursor") ? pretty : `Cursor ${pretty}`;
 }
 
@@ -417,7 +417,7 @@ export function buildCursorMetrics(usage: CursorUsage): UsageMetric[] {
       label: CURSOR_ON_DEMAND_LABEL,
       kind: "currency",
       value: usage.onDemandUsed,
-      unit: usage.onDemandCurrency ?? "USD",
+      unit: usage.onDemandCurrency || "USD",
     });
   }
   return metrics;

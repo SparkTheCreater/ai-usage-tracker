@@ -252,3 +252,78 @@ describe("Cursor 卡片与套餐名", () => {
     expect(card.status).toBe("ok");
     expect(card.metrics.some((item) => item.kind === "progress")).toBe(true);
   });
+
+  it("limit 为 0 不算进度，limit 为 1 时进度是 100%", () => {
+    const zeroLimit = parseCursorUsage({ used: 10, limit: 0 });
+    expect(zeroLimit.autoPercentUsed).toBeUndefined();
+    expect(zeroLimit.totalLimit).toBe(0);
+    expect(Number.isFinite(zeroLimit.autoPercentUsed as number | undefined)).toBe(false);
+
+    const full = parseCursorUsage({ used: 1, limit: 1 });
+    expect(full.autoPercentUsed).toBe(100);
+    expect(full.autoUsed).toBe(1);
+    expect(full.autoLimit).toBe(1);
+  });
+
+  it("included 池为 0 时不得被 plan 的 used/limit 覆盖", () => {
+    const usage = parseCursorUsage({
+      includedSpend: 0,
+      includedLimit: 0,
+      used: 50,
+      limit: 100,
+      autoPercentUsed: 10,
+    });
+    expect(usage.autoUsed).toBe(0);
+    expect(usage.autoLimit).toBe(0);
+    expect(usage.autoPercentUsed).toBe(10);
+  });
+
+  it("支持数字时间戳，非法日期不编造周期", () => {
+    const startMs = Date.parse("2026-11-15T00:00:00.000Z");
+    const usage = parseCursorUsage({
+      billingCycleStart: startMs,
+      billingCycleEnd: "not-a-date",
+    });
+    expect(usage.billingCycleStart?.toISOString()).toBe("2026-11-15T00:00:00.000Z");
+    expect(usage.billingCycleEnd).toBeUndefined();
+  });
+
+  it("按需费用缺货币时默认 USD，并识别未知套餐名", () => {
+    const usage = parseCursorUsage({ onDemandSpend: 199 });
+    expect(usage.onDemandUsed).toBeCloseTo(1.99);
+    expect(usage.onDemandCurrency).toBe("USD");
+    const metrics = buildCursorMetrics({ onDemandUsed: 3, onDemandCurrency: "" });
+    expect(metrics[0]?.unit).toBe("USD");
+    const euro = buildCursorMetrics({ onDemandUsed: 3, onDemandCurrency: "EUR" });
+    expect(euro[0]?.unit).toBe("EUR");
+    expect(formatCursorPlanName("ultra")).toBe("Cursor ultra");
+  });
+
+describe("Cursor 用量判定与卡片文案", () => {
+  it("任一用量字段或完整周期都算有数据，缺一半周期不算", () => {
+    expect(hasCursorUsageNumbers({ autoPercentUsed: 0 })).toBe(true);
+    expect(hasCursorUsageNumbers({ apiPercentUsed: 0 })).toBe(true);
+    expect(hasCursorUsageNumbers({ totalPercentUsed: 0 })).toBe(true);
+    expect(hasCursorUsageNumbers({ onDemandUsed: 0 })).toBe(true);
+    expect(hasCursorUsageNumbers({
+      billingCycleStart: new Date("2026-11-01T00:00:00.000Z"),
+      billingCycleEnd: new Date("2026-12-01T00:00:00.000Z"),
+    })).toBe(true);
+    expect(hasCursorUsageNumbers({
+      billingCycleStart: new Date("2026-11-01T00:00:00.000Z"),
+    })).toBe(false);
+    expect(hasCursorUsageNumbers({
+      billingCycleEnd: new Date("2026-12-01T00:00:00.000Z"),
+    })).toBe(false);
+  });
+
+  it("显式空消息不会被默认提示覆盖，自定义消息优先生效", () => {
+    const period = {
+      billingCycleStart: new Date("2026-11-06T00:00:00.000Z"),
+      billingCycleEnd: new Date("2026-12-06T00:00:00.000Z"),
+    };
+    expect(buildCursorCard(period, { message: "" }).message).toBe("");
+    expect(buildCursorCard(period, { message: "手动提示" }).message).toBe("手动提示");
+    expect(buildCursorCard(period).message).toBe(CURSOR_MISSING_USAGE_MESSAGE);
+  });
+});
