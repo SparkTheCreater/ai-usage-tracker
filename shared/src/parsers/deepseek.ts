@@ -223,6 +223,33 @@ function walletAmount(item: unknown): { currency: string; amount: number } | und
   return { currency: String(item.currency ?? item.Currency ?? "CNY"), amount };
 }
 
+type WalletTotals = { granted: number; toppedUp: number };
+
+function addWalletAmounts(
+  byCurrency: Map<string, WalletTotals>,
+  items: unknown[],
+  field: keyof WalletTotals,
+): void {
+  for (const item of items) {
+    const parsed = walletAmount(item);
+    if (!parsed) {
+      continue;
+    }
+    const current = byCurrency.get(parsed.currency) ?? { granted: 0, toppedUp: 0 };
+    current[field] += parsed.amount;
+    byCurrency.set(parsed.currency, current);
+  }
+}
+
+function preferredWalletTotals(byCurrency: Map<string, WalletTotals>): [string, WalletTotals] | undefined {
+  const cny = byCurrency.get("CNY");
+  if (cny !== undefined) {
+    return ["CNY", cny];
+  }
+  const first = [...byCurrency.entries()][0];
+  return first;
+}
+
 /** 控制台 GET /api/v0/users/get_user_summary：normal_wallets 为充值，bonus_wallets 为赠送。 */
 export function parseDeepSeekUserSummary(payload: unknown): DeepSeekBalanceInfo | undefined {
   const status = readDeepSeekConsoleStatus(payload);
@@ -234,29 +261,18 @@ export function parseDeepSeekUserSummary(payload: unknown): DeepSeekBalanceInfo 
     return pickPreferredBalance(parseDeepSeekBalance(payload));
   }
 
-  const byCurrency = new Map<string, { granted: number; toppedUp: number }>();
-  const add = (items: unknown[], field: "granted" | "toppedUp"): void => {
-    for (const item of items) {
-      const parsed = walletAmount(item);
-      if (!parsed) {
-        continue;
-      }
-      const current = byCurrency.get(parsed.currency) ?? { granted: 0, toppedUp: 0 };
-      current[field] += parsed.amount;
-      byCurrency.set(parsed.currency, current);
-    }
-  };
-  add(asArray(root.normal_wallets ?? root.normalWallets), "toppedUp");
-  add(asArray(root.bonus_wallets ?? root.bonusWallets), "granted");
+  const byCurrency = new Map<string, WalletTotals>();
+  addWalletAmounts(byCurrency, asArray(root.normal_wallets ?? root.normalWallets), "toppedUp");
+  addWalletAmounts(byCurrency, asArray(root.bonus_wallets ?? root.bonusWallets), "granted");
 
   if (byCurrency.size === 0) {
     return pickPreferredBalance(parseDeepSeekBalance(payload));
   }
 
-  const preferred =
-    byCurrency.get("CNY") !== undefined
-      ? (["CNY", byCurrency.get("CNY")!] as const)
-      : ([...byCurrency.entries()][0] as [string, { granted: number; toppedUp: number }]);
+  const preferred = preferredWalletTotals(byCurrency);
+  if (!preferred) {
+    return pickPreferredBalance(parseDeepSeekBalance(payload));
+  }
   const [currency, amounts] = preferred;
   return {
     currency,
