@@ -30,6 +30,14 @@ function stripInner(value: unknown, depth: number): unknown {
   return result;
 }
 
+function isProviderCardShape(card: unknown): boolean {
+  if (typeof card !== "object" || card === null) {
+    return false;
+  }
+  const item = card as Record<string, unknown>;
+  return typeof item.id === "string" && typeof item.title === "string" && Array.isArray(item.metrics);
+}
+
 export function isUsageSnapshot(value: unknown): value is UsageSnapshot {
   if (typeof value !== "object" || value === null) {
     return false;
@@ -41,13 +49,7 @@ export function isUsageSnapshot(value: unknown): value is UsageSnapshot {
   if (typeof record.generatedAt !== "string") {
     return false;
   }
-  return record.cards.every((card) => {
-    if (typeof card !== "object" || card === null) {
-      return false;
-    }
-    const item = card as Record<string, unknown>;
-    return typeof item.id === "string" && typeof item.title === "string" && Array.isArray(item.metrics);
-  });
+  return record.cards.every(isProviderCardShape);
 }
 
 /** 只保留归一化快照，去掉任何疑似密钥字段。 */
