@@ -109,6 +109,45 @@ export async function pushSnapshotToWidget(
   }
 }
 
+function withAutoPaired(result: SyncResult, autoPaired: boolean): SyncResult {
+  return autoPaired ? { ...result, autoPaired: true } : result;
+}
+
+async function acquireInitialSyncToken(
+  token: string,
+  persistToken: (token: string) => Promise<void>,
+): Promise<{ current: string; autoPaired: boolean } | SyncResult> {
+  const current = token.trim();
+  if (current) {
+    return { current, autoPaired: false };
+  }
+  const pairing = await fetchWidgetPairingToken();
+  if (!pairing.ok || !pairing.token) {
+    return { ok: false, message: pairing.message };
+  }
+  await persistToken(pairing.token);
+  return { current: pairing.token, autoPaired: true };
+}
+
+async function retryUnauthorizedPush(
+  snapshot: UsageSnapshot,
+  current: string,
+  persistToken: (token: string) => Promise<void>,
+  autoPaired: boolean,
+  previous: SyncResult,
+): Promise<SyncResult> {
+  const pairing = await fetchWidgetPairingToken();
+  if (!pairing.ok || !pairing.token) {
+    return previous;
+  }
+  if (pairing.token !== current) {
+    await persistToken(pairing.token);
+    current = pairing.token;
+    autoPaired = true;
+  }
+  return withAutoPaired(await pushSnapshotToWidget(snapshot, current), autoPaired);
+}
+
 /**
  * 推送前若本地尚未配置 Token，则向本机小组件请求配对并持久化。
  * 已配置的 Token 若返回 401，会再配对一次并重试推送；配对失败时不会清空已有 Token。
@@ -118,36 +157,20 @@ export async function pushSnapshotWithAutoPair(
   token: string,
   persistToken: (token: string) => Promise<void>,
 ): Promise<SyncResult> {
-  let current = token.trim();
-  let autoPaired = false;
-
-  if (!current) {
-    const pairing = await fetchWidgetPairingToken();
-    if (!pairing.ok || !pairing.token) {
-      return { ok: false, message: pairing.message };
-    }
-    await persistToken(pairing.token);
-    current = pairing.token;
-    autoPaired = true;
+  const acquired = await acquireInitialSyncToken(token, persistToken);
+  if ("ok" in acquired) {
+    return acquired;
   }
 
-  const result = await pushSnapshotToWidget(snapshot, current);
-  if (result.ok) {
-    return autoPaired ? { ...result, autoPaired: true } : result;
+  const result = await pushSnapshotToWidget(snapshot, acquired.current);
+  if (result.ok || !result.unauthorized) {
+    return withAutoPaired(result, acquired.autoPaired);
   }
-  if (!result.unauthorized) {
-    return autoPaired ? { ...result, autoPaired: true } : result;
-  }
-
-  const pairing = await fetchWidgetPairingToken();
-  if (!pairing.ok || !pairing.token) {
-    return result;
-  }
-  if (pairing.token !== current) {
-    await persistToken(pairing.token);
-    current = pairing.token;
-    autoPaired = true;
-  }
-  const retried = await pushSnapshotToWidget(snapshot, current);
-  return autoPaired ? { ...retried, autoPaired: true } : retried;
+  return retryUnauthorizedPush(
+    snapshot,
+    acquired.current,
+    persistToken,
+    acquired.autoPaired,
+    result,
+  );
 }
