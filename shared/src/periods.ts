@@ -164,28 +164,35 @@ export function createPeriodFromRange(
 }
 
 /** 将接口返回的时间戳（秒或毫秒，或 ISO 字符串）解析为 Date；无效则返回 null。 */
+function dateFromUnixishNumber(value: number): Date | null {
+  const ms = value < 1e12 ? value * 1000 : value;
+  const date = new Date(ms);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function dateFromTimestampString(value: string): Date | null {
+  const numeric = Number(value);
+  if (Number.isFinite(numeric) && value.trim() !== "") {
+    if (/^\d+$/.test(value.trim())) {
+      const date = dateFromUnixishNumber(numeric);
+      if (date) {
+        return date;
+      }
+    }
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 export function parseTimestamp(value: unknown): Date | null {
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     return value;
   }
   if (typeof value === "number" && Number.isFinite(value)) {
-    const ms = value < 1e12 ? value * 1000 : value;
-    const date = new Date(ms);
-    return Number.isNaN(date.getTime()) ? null : date;
+    return dateFromUnixishNumber(value);
   }
   if (typeof value === "string" && value.trim()) {
-    const numeric = Number(value);
-    if (Number.isFinite(numeric) && value.trim() !== "") {
-      if (/^\d+$/.test(value.trim())) {
-        const ms = numeric < 1e12 ? numeric * 1000 : numeric;
-        const date = new Date(ms);
-        if (!Number.isNaN(date.getTime())) {
-          return date;
-        }
-      }
-    }
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? null : date;
+    return dateFromTimestampString(value);
   }
   return null;
 }
