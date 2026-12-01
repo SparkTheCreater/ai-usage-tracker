@@ -8,6 +8,8 @@ import {
   formatCompactDateTime,
   formatCompactPeriod,
   makeCard,
+  compactMetricValue,
+  isCompactVisibleMetric,
   ensureCompactSheetCards,
   renderCompactSheetHtml,
 } from "../src/index.js";
@@ -165,3 +167,52 @@ describe("精简展示", () => {
     ]);
   });
 });
+
+  it("无效周期只要求起止任一非法即空白，Cursor 空标题回退为 Cursor", () => {
+    expect(formatCompactPeriod({ start: "bad", end: "2026-12-01T00:00:00.000Z", timeZone: "Asia/Shanghai", kind: "calendar-month" })).toBe("");
+    expect(formatCompactPeriod({ start: "2026-12-01T00:00:00.000Z", end: "bad", timeZone: "Asia/Shanghai", kind: "calendar-month" })).toBe("");
+    expect(compactProviderTitle({ ...makeCard("cursor"), title: "" })).toBe("Cursor");
+  });
+
+  it("进度、文本与暂无数据的可见性和取值，以及 0% 进度条", () => {
+    expect(isCompactVisibleMetric({ id: "reset", label: "重置", kind: "datetime", text: "12/4 13:53" })).toBe(false);
+    expect(isCompactVisibleMetric({ id: "auto-pool", label: "Included", kind: "progress", percent: 0 })).toBe(true);
+    expect(isCompactVisibleMetric({ id: "auto-pool", label: "Included", kind: "progress" })).toBe(false);
+    expect(isCompactVisibleMetric({ id: "note", label: "说明", kind: "text", text: "hello" })).toBe(true);
+    expect(isCompactVisibleMetric({ id: "note", label: "说明", kind: "text", text: "暂无数据" })).toBe(false);
+    expect(compactMetricValue({ id: "auto-pool", label: "Included", kind: "progress", percent: 71 })).toBe("71%");
+    expect(compactMetricValue({ id: "note", label: "说明", kind: "text", text: "hello" })).toBe("hello");
+    expect(compactMetricValue({ id: "note", label: "说明", kind: "text", text: "暂无数据" })).toBe("—");
+
+    expect(
+      compactStatusText(makeCard("cursor", { status: "ok", metrics: [{ id: "auto-pool", label: "Included", kind: "progress", percent: 71 }] })),
+    ).toBeUndefined();
+    expect(
+      compactStatusText(makeCard("deepseek", { status: "unavailable", metrics: [{ id: "note", label: "说明", kind: "text", text: "hello" }] })),
+    ).toBe("—");
+    expect(
+      compactStatusText(makeCard("deepseek", { status: "unavailable", metrics: [{ id: "reset", label: "重置", kind: "datetime", text: "12/4 13:53" }] })),
+    ).toBe("—");
+    expect(
+      compactStatusText(makeCard("deepseek", { status: "unavailable", metrics: [{ id: "spend", label: "本月", kind: "spend", text: "暂无数据" }] })),
+    ).toBe("—");
+    expect(
+      compactStatusText(makeCard("deepseek", { status: "ok", metrics: [{ id: "spend", label: "本月", kind: "spend", text: "已出账" }] })),
+    ).toBeUndefined();
+
+    const zeroBar = renderCompactSheetHtml([
+      makeCard("cursor", {
+        status: "ok",
+        metrics: [{ id: "auto-pool", label: "Included", kind: "progress", percent: 0 }],
+      }),
+    ]);
+    expect(zeroBar).toContain("width:0%");
+    const filledBar = renderCompactSheetHtml([
+      makeCard("cursor", {
+        status: "ok",
+        metrics: [{ id: "auto-pool", label: "Included", kind: "progress", percent: 71 }],
+      }),
+    ]);
+    expect(filledBar).toContain("width:71%");
+    expect(zeroBar).not.toContain('class="amounts"');
+  });

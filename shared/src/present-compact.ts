@@ -136,7 +136,7 @@ function renderAmount(metric: UsageMetric): string {
 }
 
 function renderBar(metric: UsageMetric): string {
-  const percent = Math.max(0, Math.min(metric.percent ?? 0, 100));
+  const percent = Math.max(0, Math.min(metric.percent || 0, 100));
   return `<div class="meter">
     <div class="meter-row">
       <span class="label">${escapeHtml(compactMetricLabel(metric))}</span>
@@ -152,8 +152,8 @@ export function compactPlaceholderCard(id: ProviderId): ProviderCard {
 }
 
 export function ensureCompactSheetCards(cards: ProviderCard[] | undefined | null): ProviderCard[] {
-  const byId = new Map((cards ?? []).map((card) => [card.id, card]));
-  return PROVIDER_ORDER.map((id) => byId.get(id) ?? compactPlaceholderCard(id));
+  const byId = new Map((cards || []).map((card) => [card.id, card]));
+  return PROVIDER_ORDER.map((id) => byId.get(id) || compactPlaceholderCard(id));
 }
 
 /** 生成四家服务共用的紧凑列表 HTML，供弹窗与桌面小组件使用。 */
