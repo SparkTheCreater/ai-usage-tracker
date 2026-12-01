@@ -16,12 +16,9 @@ export interface SyncResult {
   message: string;
 }
 
-export interface PairingResult {
-  ok: boolean;
-  token?: string;
-  unreachable?: boolean;
-  message: string;
-}
+export type PairingResult =
+  | { ok: true; token: string; unreachable?: false; message: string }
+  | { ok: false; token?: undefined; unreachable?: boolean; message: string };
 
 const SYNC_TIMEOUT_MS = 2500;
 
@@ -122,7 +119,7 @@ async function acquireInitialSyncToken(
     return { current, autoPaired: false };
   }
   const pairing = await fetchWidgetPairingToken();
-  if (!pairing.ok || !pairing.token) {
+  if (!pairing.ok) {
     return { ok: false, message: pairing.message };
   }
   await persistToken(pairing.token);
@@ -137,7 +134,7 @@ async function retryUnauthorizedPush(
   previous: SyncResult,
 ): Promise<SyncResult> {
   const pairing = await fetchWidgetPairingToken();
-  if (!pairing.ok || !pairing.token) {
+  if (!pairing.ok) {
     return previous;
   }
   if (pairing.token !== current) {

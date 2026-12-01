@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { generateDemoSnapshot, SYNC_PAIRING_PATH, SYNC_PATH, SYNC_TOKEN_HEADER } from "@ai-usage-tracker/shared";
-import { fetchWidgetPairingToken, pushSnapshotWithAutoPair } from "../src/sync.js";
+import { fetchWidgetPairingToken, pushSnapshotToWidget, pushSnapshotWithAutoPair } from "../src/sync.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -78,6 +78,7 @@ describe("本机自动配对", () => {
       persisted.push(next);
     });
     expect(result.ok).toBe(true);
+    expect(result.autoPaired).toBe(true);
     expect(posts).toBe(2);
     expect(persisted).toHaveLength(1);
     expect(persisted[0] === newToken).toBe(true);
@@ -158,3 +159,86 @@ describe("本机自动配对", () => {
     expect(result.message.includes(token)).toBe(false);
   });
 });
+
+  it("已有 Token 推送成功时不会标记为自动配对；非 401 失败不会再配对", async () => {
+    const token = "g".repeat(64);
+    const persisted: string[] = [];
+    const snapshot = generateDemoSnapshot(new Date("2026-12-01T08:00:00.000Z"));
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = pathOf(input);
+      if (path === SYNC_PATH && init?.method === "POST") {
+        return jsonResponse({ ok: true });
+      }
+      return jsonResponse({ ok: false }, 500);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const ok = await pushSnapshotWithAutoPair(snapshot, token, async (next) => {
+      persisted.push(next);
+    });
+    expect(ok.ok).toBe(true);
+    expect(ok.autoPaired).toBeUndefined();
+    expect(persisted).toHaveLength(0);
+    expect(fetchMock.mock.calls.every((call) => pathOf(call[0]) !== SYNC_PAIRING_PATH)).toBe(true);
+
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      if (pathOf(input) === SYNC_PATH) {
+        return jsonResponse({ ok: false }, 500);
+      }
+      return jsonResponse({ ok: true, token: "h".repeat(64) });
+    });
+    const failed = await pushSnapshotWithAutoPair(snapshot, token, async (next) => {
+      persisted.push(next);
+    });
+    expect(failed.ok).toBe(false);
+    expect(failed.unauthorized).toBeUndefined();
+    expect(failed.message).toContain("500");
+    expect(persisted).toHaveLength(0);
+  });
+
+  it("直接推送时跳过空 Token，并拒绝无效快照", async () => {
+    const snapshot = generateDemoSnapshot(new Date("2026-12-01T08:00:00.000Z"));
+    const skipped = await pushSnapshotToWidget(snapshot, "  ");
+    expect(skipped.ok).toBe(false);
+    expect(skipped.skipped).toBe(true);
+    expect(skipped.message).toContain("未配置同步 Token");
+
+    const invalid = await pushSnapshotToWidget({ hello: true } as never, "t".repeat(64));
+    expect(invalid.ok).toBe(false);
+    expect(invalid.skipped).toBeUndefined();
+    expect(invalid.message).toContain("校验失败");
+  });
+
+  it("配对接口按状态与正文校验，超时与其它连接错误要区分", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ ok: false }, 503)));
+    const unavailable = await fetchWidgetPairingToken();
+    expect(unavailable.ok).toBe(false);
+    expect(unavailable.message).toContain("503");
+
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ ok: true, token: "   " })));
+    await expect(fetchWidgetPairingToken()).resolves.toMatchObject({ ok: false });
+
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ ok: false, token: "x".repeat(64) })));
+    await expect(fetchWidgetPairingToken()).resolves.toMatchObject({ ok: false });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new DOMException("The operation was aborted.", "AbortError");
+      }),
+    );
+    const timeout = await fetchWidgetPairingToken();
+    expect(timeout.ok).toBe(false);
+    expect(timeout.unreachable).toBe(true);
+    expect(timeout.message).toContain("同步超时");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new DOMException("offline", "NetworkError");
+      }),
+    );
+    const other = await fetchWidgetPairingToken();
+    expect(other.ok).toBe(false);
+    expect(other.unreachable).toBe(true);
+    expect(other.message).toContain("无法连接桌面小组件");
+  });
