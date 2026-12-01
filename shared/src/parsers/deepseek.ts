@@ -111,27 +111,46 @@ export function parseDeepSeekUserToken(raw: string | null | undefined): string |
   return fromJson === false ? trimmed : fromJson;
 }
 
+function deepSeekPayloadCode(payload: unknown): number | undefined {
+  return isRecord(payload) ? asNumber(payload.code) : undefined;
+}
+
+function deepSeekBizCode(payload: unknown): number | undefined {
+  return isRecord(payload) && isRecord(payload.data) ? asNumber(payload.data.biz_code) : undefined;
+}
+
+function deepSeekPayloadMessage(payload: unknown): string | undefined {
+  const top = isRecord(payload) ? asString(payload.msg) ?? asString(payload.message) : undefined;
+  const nested = isRecord(payload) && isRecord(payload.data) ? asString(payload.data.biz_msg) : undefined;
+  return top ?? nested;
+}
+
+function isDeepSeekUnauthorizedCode(code?: number): boolean {
+  return code === 40002 || code === 40003;
+}
+
+function isHttpSuccess(httpStatus?: number): boolean {
+  return httpStatus === undefined || (httpStatus >= 200 && httpStatus < 300);
+}
+
+function isZeroOrMissingCode(code?: number): boolean {
+  return code === undefined || code === 0;
+}
+
 export function readDeepSeekConsoleStatus(
   payload: unknown,
   httpStatus?: number,
 ): DeepSeekConsoleStatus {
-  const code = isRecord(payload) ? asNumber(payload.code) : undefined;
-  const bizCode = isRecord(payload) && isRecord(payload.data) ? asNumber(payload.data.biz_code) : undefined;
-  const message =
-    (isRecord(payload) ? asString(payload.msg) ?? asString(payload.message) : undefined) ??
-    (isRecord(payload) && isRecord(payload.data) ? asString(payload.data.biz_msg) : undefined);
+  const code = deepSeekPayloadCode(payload);
+  const bizCode = deepSeekBizCode(payload);
+  const message = deepSeekPayloadMessage(payload);
   const unauthorized =
-    httpStatus === 401 ||
-    code === 40002 ||
-    code === 40003 ||
-    bizCode === 40002 ||
-    bizCode === 40003;
-  const httpOk = httpStatus === undefined || (httpStatus >= 200 && httpStatus < 300);
+    httpStatus === 401 || isDeepSeekUnauthorizedCode(code) || isDeepSeekUnauthorizedCode(bizCode);
   const ok =
-    httpOk &&
+    isHttpSuccess(httpStatus) &&
     !unauthorized &&
-    (code === undefined || code === 0) &&
-    (bizCode === undefined || bizCode === 0);
+    isZeroOrMissingCode(code) &&
+    isZeroOrMissingCode(bizCode);
   return { ok, unauthorized, httpStatus, code, bizCode, message };
 }
 
