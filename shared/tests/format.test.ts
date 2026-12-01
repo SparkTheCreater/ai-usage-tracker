@@ -16,6 +16,7 @@ describe("货币与百分比格式", () => {
     expect(formatCurrency(20.29, "us$")).toBe("$20.29");
     expect(formatCurrency(24.23)).toBe("¥24.23");
     expect(formatCurrency(24.23, "CNY")).toBe("¥24.23");
+    expect(formatCurrency(24.23, "")).toBe("¥24.23");
   });
 
   it("百分比四舍五入到一位小数，整数不保留小数点", () => {

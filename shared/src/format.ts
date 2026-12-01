@@ -19,7 +19,7 @@ export function formatPercent(value: number): string {
 }
 
 export function formatCurrency(value: number, currency?: string): string {
-  const normalized = (currency ?? "").toUpperCase();
+  const normalized = (currency || "").toUpperCase();
   if (normalized === "USD" || normalized === "US$") {
     return formatUsd(value);
   }
