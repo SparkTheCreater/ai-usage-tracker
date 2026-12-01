@@ -1,4 +1,5 @@
 import { makeCard, notConfiguredCard, withUpdatedAt } from "./cards.js";
+import { usageSourceLabel } from "./present-source.js";
 import type {
   BillingPeriod,
   CardStatus,
@@ -34,19 +35,6 @@ export interface DeepSeekPresentationInput {
   balanceSource?: DeepSeekBalanceSource;
   spendSource?: DeepSeekSpendSource;
   diagnostics?: DiagnosticField[];
-}
-
-function sourceLabel(source?: DeepSeekBalanceSource | DeepSeekSpendSource): string | undefined {
-  if (source === "official-api") {
-    return "官方 API";
-  }
-  if (source === "console-session") {
-    return "控制台会话";
-  }
-  if (source === "balance-estimate") {
-    return "余额快照估算";
-  }
-  return undefined;
 }
 
 export function presentDeepSeekUsage(input: DeepSeekPresentationInput): ProviderCard {
@@ -118,7 +106,7 @@ export function presentDeepSeekUsage(input: DeepSeekPresentationInput): Provider
     if (input.balance.grantedBalance || input.balance.toppedUpBalance) {
       parts.push(`赠送 ${input.balance.grantedBalance} / 充值 ${input.balance.toppedUpBalance}`);
     }
-    const source = sourceLabel(input.balanceSource);
+    const source = usageSourceLabel(input.balanceSource);
     if (source) {
       parts.push(`来源：${source}`);
     }
@@ -136,7 +124,7 @@ export function presentDeepSeekUsage(input: DeepSeekPresentationInput): Provider
   if (spendNote) {
     spendNotes.push(spendNote);
   }
-  const spendSourceLabel = sourceLabel(spendSource);
+  const spendSourceLabel = usageSourceLabel(spendSource);
   if (spendSourceLabel) {
     spendNotes.push(`来源：${spendSourceLabel}`);
   }

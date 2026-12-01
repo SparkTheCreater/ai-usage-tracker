@@ -1,4 +1,5 @@
 import { makeCard, notConfiguredCard, withUpdatedAt } from "./cards.js";
+import { usageSourceLabel } from "./present-source.js";
 import type {
   BillingPeriod,
   CardStatus,
@@ -29,22 +30,6 @@ export interface MoonshotPresentationInput {
   spendNote?: string;
   cutoffNote?: string;
   message?: string;
-}
-
-function sourceLabel(source?: MoonshotBalanceSource | MoonshotSpendSource): string | undefined {
-  if (source === "official-api") {
-    return "官方 API";
-  }
-  if (source === "console-session") {
-    return "控制台会话";
-  }
-  if (source === "admin-daily-bills") {
-    return "官方日账单";
-  }
-  if (source === "balance-estimate") {
-    return "余额快照估算";
-  }
-  return undefined;
 }
 
 export function presentMoonshotUsage(input: MoonshotPresentationInput): ProviderCard {
@@ -91,7 +76,7 @@ export function presentMoonshotUsage(input: MoonshotPresentationInput): Provider
     if (input.balance.cashBalance || input.balance.voucherBalance) {
       parts.push(`现金 ${input.balance.cashBalance} / 代金券 ${input.balance.voucherBalance}`);
     }
-    const source = sourceLabel(input.balanceSource);
+    const source = usageSourceLabel(input.balanceSource);
     if (source) {
       parts.push(`来源：${source}`);
     }
@@ -109,7 +94,7 @@ export function presentMoonshotUsage(input: MoonshotPresentationInput): Provider
   if (input.spendNote) {
     spendNotes.push(input.spendNote);
   }
-  const spendSource = sourceLabel(input.spendSource);
+  const spendSource = usageSourceLabel(input.spendSource);
   if (spendSource) {
     spendNotes.push(`来源：${spendSource}`);
   }
