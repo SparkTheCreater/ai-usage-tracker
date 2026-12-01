@@ -263,15 +263,40 @@ function parseOnDemand(roots: Record<string, unknown>[]): {
 }
 
 /** 合并 usage-summary 与 get-current-period-usage。0 是合法用量，不得按 falsy 丢掉。 */
+type CursorSpendPool = { used?: number; limit?: number; percent?: number };
+
+function firstTimestampAcross(roots: Record<string, unknown>[], paths: string[]): Date | undefined {
+  return parseTimestamp(firstStringAcross(roots, paths) ?? firstNumberAcross(roots, paths)) ?? undefined;
+}
+
+function cursorPoolPercents(
+  roots: Record<string, unknown>[],
+  includedSpend: CursorSpendPool,
+  planSpend: CursorSpendPool,
+  othersSpend: CursorSpendPool,
+  totalSpend: CursorSpendPool,
+): { autoPercent?: number; apiPercent?: number; totalPercent?: number } {
+  return {
+    autoPercent: percentAcross(roots, AUTO_PERCENT_PATHS) ?? includedSpend.percent ?? planSpend.percent,
+    apiPercent: percentAcross(roots, API_PERCENT_PATHS) ?? othersSpend.percent,
+    totalPercent: percentAcross(roots, TOTAL_PERCENT_PATHS) ?? totalSpend.percent,
+  };
+}
+
+function cursorAutoPool(
+  includedSpend: CursorSpendPool,
+  planSpend: CursorSpendPool,
+  autoPercent?: number,
+): { autoUsed?: number; autoLimit?: number } {
+  const usePlan = autoPercent !== undefined;
+  return {
+    autoUsed: includedSpend.used ?? (usePlan ? planSpend.used : undefined),
+    autoLimit: includedSpend.limit ?? (usePlan ? planSpend.limit : undefined),
+  };
+}
+
 export function parseCursorUsage(summary: unknown, periodUsage?: unknown): CursorUsage {
   const roots = collectCursorRoots(summary, periodUsage);
-  const start = parseTimestamp(
-    firstStringAcross(roots, START_PATHS) ?? firstNumberAcross(roots, START_PATHS),
-  );
-  const end = parseTimestamp(
-    firstStringAcross(roots, END_PATHS) ?? firstNumberAcross(roots, END_PATHS),
-  );
-
   const includedSpend = usedLimit(
     roots,
     ["includedSpend", "included_spend", "autoUsed", "auto_used"],
@@ -288,44 +313,32 @@ export function parseCursorUsage(summary: unknown, periodUsage?: unknown): Curso
     ["totalSpend", "total_spend", "totalUsed", "total_used"],
     ["limit", "totalLimit", "total_limit"],
   );
-
-  let autoPercent = percentAcross(roots, AUTO_PERCENT_PATHS);
-  let apiPercent = percentAcross(roots, API_PERCENT_PATHS);
-  const totalPercent = percentAcross(roots, TOTAL_PERCENT_PATHS) ?? totalSpend.percent;
-
-  if (autoPercent === undefined) {
-    autoPercent = includedSpend.percent ?? planSpend.percent;
-  }
-  if (apiPercent === undefined) {
-    apiPercent = othersSpend.percent;
-  }
-
+  const percents = cursorPoolPercents(roots, includedSpend, planSpend, othersSpend, totalSpend);
+  const autoPool = cursorAutoPool(includedSpend, planSpend, percents.autoPercent);
   const onDemand = parseOnDemand(roots);
 
-  const membershipType = firstStringAcross(roots, [
-    "membershipType",
-    "membership_type",
-    "planName",
-    "plan_name",
-    "membership.plan",
-    "membership.name",
-  ]);
-
   return {
-    billingCycleStart: start ?? undefined,
-    billingCycleEnd: end ?? undefined,
-    autoPercentUsed: autoPercent,
-    apiPercentUsed: apiPercent,
-    totalPercentUsed: totalPercent,
-    autoUsed: includedSpend.used ?? (autoPercent !== undefined ? planSpend.used : undefined),
-    autoLimit: includedSpend.limit ?? (autoPercent !== undefined ? planSpend.limit : undefined),
+    billingCycleStart: firstTimestampAcross(roots, START_PATHS),
+    billingCycleEnd: firstTimestampAcross(roots, END_PATHS),
+    autoPercentUsed: percents.autoPercent,
+    apiPercentUsed: percents.apiPercent,
+    totalPercentUsed: percents.totalPercent,
+    autoUsed: autoPool.autoUsed,
+    autoLimit: autoPool.autoLimit,
     apiUsed: othersSpend.used,
     apiLimit: othersSpend.limit,
     totalUsed: totalSpend.used,
     totalLimit: totalSpend.limit,
     onDemandUsed: onDemand.used,
     onDemandCurrency: onDemand.currency,
-    membershipType,
+    membershipType: firstStringAcross(roots, [
+      "membershipType",
+      "membership_type",
+      "planName",
+      "plan_name",
+      "membership.plan",
+      "membership.name",
+    ]),
   };
 }
 
