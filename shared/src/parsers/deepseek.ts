@@ -162,38 +162,46 @@ export function unwrapDeepSeekBizData(payload: unknown): unknown {
   return current;
 }
 
-export function parseDeepSeekBalance(payload: unknown): DeepSeekBalanceInfo[] {
+function deepSeekBalanceItems(payload: unknown): unknown[] {
   const root = unwrapData(payload);
   const listSource = isRecord(root) && Array.isArray(root.balance_infos)
     ? root.balance_infos
     : isRecord(payload) && Array.isArray(payload.balance_infos)
       ? payload.balance_infos
       : [];
-
-  const results: DeepSeekBalanceInfo[] = [];
   const items = asArray(listSource);
-  const fallback = items.length === 0 && isRecord(root) ? [root] : items;
-  for (const item of fallback) {
-    if (!isRecord(item)) {
-      continue;
+  return items.length === 0 && isRecord(root) ? [root] : items;
+}
+
+function parseDeepSeekBalanceItem(item: unknown): DeepSeekBalanceInfo | undefined {
+  if (!isRecord(item)) {
+    return undefined;
+  }
+  const totalBalance = firstNumber(item, [
+    "total_balance",
+    "totalBalance",
+    "balance",
+    "available_balance",
+    "availableBalance",
+  ]);
+  if (typeof totalBalance !== "number") {
+    return undefined;
+  }
+  return {
+    currency: String(item.currency ?? item.Currency ?? "CNY"),
+    totalBalance,
+    grantedBalance: firstNumber(item, ["granted_balance", "grantedBalance"]) ?? 0,
+    toppedUpBalance: firstNumber(item, ["topped_up_balance", "toppedUpBalance"]) ?? 0,
+  };
+}
+
+export function parseDeepSeekBalance(payload: unknown): DeepSeekBalanceInfo[] {
+  const results: DeepSeekBalanceInfo[] = [];
+  for (const item of deepSeekBalanceItems(payload)) {
+    const parsed = parseDeepSeekBalanceItem(item);
+    if (parsed) {
+      results.push(parsed);
     }
-    const totalBalance = firstNumber(item, [
-      "total_balance",
-      "totalBalance",
-      "balance",
-      "available_balance",
-      "availableBalance",
-    ]);
-    if (typeof totalBalance !== "number") {
-      continue;
-    }
-    const currency = String(item.currency ?? item.Currency ?? "CNY");
-    results.push({
-      currency,
-      totalBalance,
-      grantedBalance: firstNumber(item, ["granted_balance", "grantedBalance"]) ?? 0,
-      toppedUpBalance: firstNumber(item, ["topped_up_balance", "toppedUpBalance"]) ?? 0,
-    });
   }
   return results;
 }
