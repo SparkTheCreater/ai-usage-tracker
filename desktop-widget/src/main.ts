@@ -12,7 +12,11 @@ import {
 } from "electron";
 import { createWidgetStore, clampOpacity, type WidgetConfig, type WidgetStore } from "./persist.js";
 import { createSyncServer, type SyncServer } from "./sync-server.js";
-import type { UsageSnapshot } from "@ai-usage-tracker/shared";
+import {
+  WIDGET_WINDOW_HEIGHT_PX,
+  WIDGET_WINDOW_WIDTH_PX,
+  type UsageSnapshot,
+} from "@ai-usage-tracker/shared";
 import type { WidgetState } from "./preload.js";
 
 function resolveDirname(): string {
@@ -76,15 +80,17 @@ function applyWindowMode(win: BrowserWindow): void {
 function createWindow(): BrowserWindow {
   const bounds = config.windowBounds;
   const win = new BrowserWindow({
-    width: bounds?.width ?? 360,
-    height: bounds?.height ?? 620,
+    width: WIDGET_WINDOW_WIDTH_PX,
+    height: WIDGET_WINDOW_HEIGHT_PX,
     x: bounds?.x,
     y: bounds?.y,
-    minWidth: 300,
-    minHeight: 360,
+    minWidth: WIDGET_WINDOW_WIDTH_PX,
+    minHeight: WIDGET_WINDOW_HEIGHT_PX,
+    maxWidth: WIDGET_WINDOW_WIDTH_PX,
+    maxHeight: WIDGET_WINDOW_HEIGHT_PX,
     frame: false,
     transparent: true,
-    resizable: true,
+    resizable: false,
     show: false,
     backgroundColor: "#00000000",
     icon: loadIcon(),

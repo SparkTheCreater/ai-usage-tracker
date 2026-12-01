@@ -12,44 +12,51 @@
       <p class="lead">API Key 和同步 Token 只会保存在本机浏览器中，插件不会上传，也不会把密钥推送给桌面小组件。</p>
 
       <form id="form">
-        <label>
-          DeepSeek API Key
-          <input id="deepseekApiKey" type="password" autocomplete="off" placeholder="sk-..." />
-        </label>
-        <p class="hint">可选。不填也可以：只要在本浏览器登录 platform.deepseek.com，插件就会读取本月花费，并尝试同步控制台余额。填写 API Key 可更稳定地显示余额。</p>
+        <div class="card">
+          <label>
+            DeepSeek API Key
+            <input id="deepseekApiKey" type="password" autocomplete="off" placeholder="sk-..." />
+          </label>
+          <p class="hint">可选。登录 platform.deepseek.com 后即可读取余额和本月花费。</p>
 
-        <label>
-          Kimi / Moonshot API Key
-          <input id="moonshotApiKey" type="password" autocomplete="off" placeholder="sk-..." />
-        </label>
-        <p class="hint">可选。不填也可以：只要在本浏览器登录 platform.kimi.com 或 platform.moonshot.cn（国际站为 platform.kimi.ai），插件就会读取余额和本月花费。填写 API Key 可更稳定地显示余额。以 sk-admin- 开头的企业认证 Admin Key 仍可拉取官方日账单。</p>
+          <label>
+            Kimi / Moonshot API Key
+            <input id="moonshotApiKey" type="password" autocomplete="off" placeholder="sk-..." />
+          </label>
+          <p class="hint">可选。登录 platform.kimi.com 或 platform.moonshot.cn 后即可读取。</p>
 
-        <label class="row">
-          <input id="demoMode" type="checkbox" />
-          启用演示模式（生成模拟数据并同步到桌面小组件，方便预览效果）
-        </label>
+          <label class="row">
+            <input id="demoMode" type="checkbox" />
+            启用演示模式
+          </label>
 
-        <label>
-          与桌面小组件同步的 Token
-          <input id="syncToken" type="password" autocomplete="off" placeholder="从小组件托盘菜单复制" />
-        </label>
-        <p class="hint">只把脱敏后的用量快照推送到本机 127.0.0.1:47891，不会传输 API Key、Cookie 或登录凭证。</p>
+          <label>
+            与桌面小组件同步的 Token
+            <input id="syncToken" type="password" autocomplete="off" placeholder="从小组件托盘菜单复制" />
+          </label>
+          <p class="hint">只把脱敏后的用量快照推送到本机 127.0.0.1:47891。</p>
 
-        <label>
-          自动刷新间隔
-          <select id="refreshIntervalMinutes">
-            <option value="5">每 5 分钟</option>
-            <option value="15">每 15 分钟</option>
-            <option value="30">每 30 分钟</option>
-            <option value="60">每 60 分钟</option>
-          </select>
-        </label>
+          <label>
+            自动刷新间隔
+            <select id="refreshIntervalMinutes">
+              <option value="5">每 5 分钟</option>
+              <option value="15">每 15 分钟</option>
+              <option value="30">每 30 分钟</option>
+              <option value="60">每 60 分钟</option>
+            </select>
+          </label>
+        </div>
 
         <div class="actions">
           <button type="submit">保存并刷新</button>
           <p id="status" class="status" role="status"></p>
         </div>
       </form>
+
+      <section id="diagnostics" class="diagnostics" hidden>
+        <h2>诊断</h2>
+        <pre id="diagnosticsBody"></pre>
+      </section>
     </main>
     <script src="options.js" type="module"></script>
   </body>

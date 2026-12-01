@@ -1,0 +1,186 @@
+import { formatCurrency, formatPercent } from "./format.js";
+import { getShanghaiDateTime } from "./periods.js";
+import type { BillingPeriod, ProviderCard, UsageMetric } from "./types.js";
+
+/** 插件弹窗固定尺寸：刚好容纳顶部工具栏与四家紧凑模块，无纵向滚动。 */
+export const POPUP_WIDTH_PX = 340;
+export const POPUP_HEIGHT_PX = 324;
+
+/** 桌面小组件窗口尺寸（含 8px 透明边距），内部不可滚动。 */
+export const WIDGET_WINDOW_WIDTH_PX = 356;
+export const WIDGET_WINDOW_HEIGHT_PX = 348;
+
+export function formatCompactDate(date: Date): string {
+  const { month, day } = getShanghaiDateTime(date);
+  return `${month}/${day}`;
+}
+
+export function formatCompactDateTime(date: Date): string {
+  const { month, day, hour, minute } = getShanghaiDateTime(date);
+  return `${month}/${day} ${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+/** 周期显示为短日期范围；周额度只显示重置时间。结束时刻按不含处理。 */
+export function formatCompactPeriod(period?: BillingPeriod): string {
+  if (!period) {
+    return "";
+  }
+  const start = new Date(period.start);
+  const end = new Date(period.end);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    return "";
+  }
+  if (period.kind === "weekly-quota") {
+    return formatCompactDateTime(end);
+  }
+  // 自然月的 end 为下月 1 日 00:00（不含）；订阅周期沿用起止日当天。
+  const endShown = period.kind === "calendar-month" ? new Date(end.getTime() - 1) : end;
+  return `${formatCompactDate(start)} – ${formatCompactDate(endShown)}`;
+}
+
+export function compactProviderTitle(card: ProviderCard): string {
+  if (card.id === "deepseek") {
+    return "DeepSeek";
+  }
+  if (card.id === "moonshot") {
+    return "Kimi";
+  }
+  if (card.id === "grok-bot") {
+    return "Grok Bot";
+  }
+  if (card.id === "cursor") {
+    return card.title.trim() || "Cursor";
+  }
+  return card.title;
+}
+
+export function compactMetricLabel(metric: UsageMetric): string {
+  const byId: Record<string, string> = {
+    "auto-pool": "Included",
+    "api-pool": "Others",
+    "on-demand": "On-Demand",
+    "total-pool": "用量",
+    balance: "余额",
+    spend: "本月",
+    "weekly-quota": "本周",
+  };
+  const mapped = byId[metric.id];
+  if (mapped) {
+    return mapped;
+  }
+  return metric.label
+    .replaceAll(/（[^）]*）/g, "")
+    .replaceAll(/\([^)]*\)/g, "")
+    .replaceAll("按需计费", "")
+    .trim();
+}
+
+export function compactStatusText(card: ProviderCard): string | undefined {
+  const hasData = card.metrics.some(
+    (metric) =>
+      metric.value !== undefined ||
+      metric.percent !== undefined ||
+      (metric.kind !== "text" && metric.kind !== "datetime" && metric.text && metric.text !== "暂无数据"),
+  );
+  if (hasData) {
+    return undefined;
+  }
+  if (card.status === "not-configured") {
+    return "未登录";
+  }
+  return "—";
+}
+
+export function isCompactVisibleMetric(metric: UsageMetric): boolean {
+  if (metric.kind === "datetime") {
+    return false;
+  }
+  if (metric.kind === "progress") {
+    return metric.percent !== undefined;
+  }
+  if (metric.kind === "balance" || metric.kind === "spend" || metric.kind === "currency") {
+    return true;
+  }
+  return Boolean(metric.text && metric.text !== "暂无数据");
+}
+
+export function compactMetricValue(metric: UsageMetric): string {
+  if (metric.kind === "progress" && metric.percent !== undefined) {
+    return formatPercent(metric.percent);
+  }
+  if (
+    (metric.kind === "balance" || metric.kind === "spend" || metric.kind === "currency") &&
+    metric.value !== undefined
+  ) {
+    return formatCurrency(metric.value, metric.unit);
+  }
+  if (metric.text && metric.text !== "暂无数据") {
+    return metric.text;
+  }
+  return "—";
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function renderAmount(metric: UsageMetric): string {
+  return `<div class="amount">
+    <span class="label">${escapeHtml(compactMetricLabel(metric))}</span>
+    <span class="value">${escapeHtml(compactMetricValue(metric))}</span>
+  </div>`;
+}
+
+function renderBar(metric: UsageMetric): string {
+  const percent = Math.max(0, Math.min(metric.percent ?? 0, 100));
+  return `<div class="meter">
+    <div class="meter-row">
+      <span class="label">${escapeHtml(compactMetricLabel(metric))}</span>
+      <span class="value">${escapeHtml(compactMetricValue(metric))}</span>
+    </div>
+    <div class="bar" aria-hidden="true"><div class="bar-fill" style="width:${percent}%"></div></div>
+  </div>`;
+}
+
+/** 生成四家服务共用的紧凑列表 HTML，供弹窗与桌面小组件使用。 */
+export function renderCompactSheetHtml(cards: ProviderCard[]): string {
+  if (cards.length === 0) {
+    return '<div class="row"><div class="fallback">—</div></div>';
+  }
+
+  return cards
+    .map((card) => {
+      const visible = card.metrics.filter(isCompactVisibleMetric);
+      const amounts = visible.filter(
+        (metric) => metric.kind === "balance" || metric.kind === "spend",
+      );
+      const bars = visible.filter((metric) => metric.kind === "progress");
+      const extras = visible.filter(
+        (metric) =>
+          metric.kind !== "balance" && metric.kind !== "spend" && metric.kind !== "progress",
+      );
+      const status = compactStatusText(card);
+      const period = formatCompactPeriod(card.period);
+      const body = [
+        amounts.length > 0 ? `<div class="amounts">${amounts.map(renderAmount).join("")}</div>` : "",
+        bars.map(renderBar).join(""),
+        extras.map(renderAmount).join(""),
+        status ? `<div class="fallback">${escapeHtml(status)}</div>` : "",
+      ]
+        .filter(Boolean)
+        .join("");
+
+      return `<section class="row">
+    <div class="head">
+      <div class="name">${escapeHtml(compactProviderTitle(card))}</div>
+      ${period ? `<div class="period">${escapeHtml(period)}</div>` : ""}
+    </div>
+    ${body}
+  </section>`;
+    })
+    .join("");
+}

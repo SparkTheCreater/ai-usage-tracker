@@ -1,0 +1,130 @@
+import { describe, expect, it } from "vitest";
+import {
+  compactMetricLabel,
+  compactProviderTitle,
+  compactStatusText,
+  createCalendarMonthPeriod,
+  formatCompactDateTime,
+  formatCompactPeriod,
+  makeCard,
+  renderCompactSheetHtml,
+} from "../src/index.js";
+
+describe("精简展示", () => {
+  it("把周期格式化为短日期，周额度只显示重置时间", () => {
+    const month = createCalendarMonthPeriod(new Date("2026-12-15T08:00:00+08:00"));
+    expect(formatCompactPeriod(month)).toBe("12/1 – 12/31");
+    expect(
+      formatCompactPeriod({
+        start: "2026-11-05T16:00:00.000Z",
+        end: "2026-12-05T16:00:00.000Z",
+        timeZone: "Asia/Shanghai",
+        kind: "subscription-cycle",
+        label: "11月6日 – 12月6日",
+      }),
+    ).toBe("11/6 – 12/6");
+    expect(
+      formatCompactPeriod({
+        start: "2026-11-27T05:53:00.000Z",
+        end: "2026-12-04T05:53:00.000Z",
+        timeZone: "Asia/Shanghai",
+        kind: "weekly-quota",
+        label: "重置 2026年12月4日 13:53",
+      }),
+    ).toBe("12/4 13:53");
+    expect(formatCompactDateTime(new Date("2026-12-01T07:38:00.000Z"))).toBe("12/1 15:38");
+  });
+
+  it("精简服务名与进度条标签，去掉解释性文字", () => {
+    expect(compactProviderTitle(makeCard("deepseek"))).toBe("DeepSeek");
+    expect(compactProviderTitle(makeCard("moonshot"))).toBe("Kimi");
+    expect(compactProviderTitle(makeCard("cursor", { title: "Cursor Pro+" }))).toBe("Cursor Pro+");
+    expect(compactProviderTitle(makeCard("grok-bot"))).toBe("Grok Bot");
+    expect(compactMetricLabel({ id: "auto-pool", label: "Included（Cursor）", kind: "progress" })).toBe(
+      "Included",
+    );
+    expect(compactMetricLabel({ id: "api-pool", label: "Others（第三方）", kind: "progress" })).toBe(
+      "Others",
+    );
+    expect(
+      compactMetricLabel({ id: "on-demand", label: "On-Demand 按需计费", kind: "currency" }),
+    ).toBe("On-Demand");
+  });
+
+  it("无数据时只用极短状态词，有数据时不展示长说明", () => {
+    expect(compactStatusText(makeCard("deepseek", { status: "not-configured" }))).toBe("未登录");
+    expect(compactStatusText(makeCard("deepseek", { status: "unavailable", message: "很长的说明" }))).toBe(
+      "—",
+    );
+    expect(
+      compactStatusText(
+        makeCard("deepseek", {
+          status: "ok",
+          metrics: [{ id: "balance", label: "余额", kind: "balance", value: 1, unit: "CNY" }],
+        }),
+      ),
+    ).toBeUndefined();
+  });
+
+  it("渲染四家模块时只保留名称、金额、用量和日期，不含来源或诊断", () => {
+    const html = renderCompactSheetHtml([
+      makeCard("deepseek", {
+        status: "ok",
+        period: createCalendarMonthPeriod(new Date("2026-12-15T08:00:00+08:00")),
+        message: "已检测到控制台登录，但未能读取余额或花费。填写 API Key 可同步显示余额",
+        metrics: [
+          {
+            id: "balance",
+            label: "余额",
+            kind: "balance",
+            value: 47.32,
+            unit: "CNY",
+            note: "来源：控制台会话",
+          },
+          {
+            id: "spend",
+            label: "本月花费",
+            kind: "spend",
+            value: 12.68,
+            unit: "CNY",
+            note: "日账单通常在次日 07:00 前出账",
+          },
+        ],
+        diagnostics: [{ path: "console.get_user_summary.status", value: 200 }],
+      }),
+      makeCard("cursor", {
+        title: "Cursor Pro+",
+        status: "ok",
+        period: {
+          start: "2026-11-05T16:00:00.000Z",
+          end: "2026-12-05T16:00:00.000Z",
+          timeZone: "Asia/Shanghai",
+          kind: "subscription-cycle",
+          label: "11月6日 – 12月6日",
+        },
+        metrics: [
+          { id: "auto-pool", label: "Included（Cursor）", kind: "progress", percent: 71 },
+          { id: "api-pool", label: "Others（第三方）", kind: "progress", percent: 23 },
+          { id: "on-demand", label: "On-Demand 按需计费", kind: "currency", value: 20.29, unit: "USD" },
+        ],
+      }),
+    ]);
+    expect(html).toContain("DeepSeek");
+    expect(html).toContain("¥47.32");
+    expect(html).toContain("¥12.68");
+    expect(html).toContain("12/1 – 12/31");
+    expect(html).toContain("Cursor Pro+");
+    expect(html).toContain("11/6 – 12/6");
+    expect(html).toContain("Included");
+    expect(html).toContain("Others");
+    expect(html).toContain("On-Demand");
+    expect(html).toContain("$20.29");
+    expect(html).not.toContain("来源");
+    expect(html).not.toContain("控制台会话");
+    expect(html).not.toContain("填写 API Key");
+    expect(html).not.toContain("07:00");
+    expect(html).not.toContain("诊断");
+    expect(html).not.toContain("按需计费");
+    expect(html).not.toContain("第三方");
+  });
+});

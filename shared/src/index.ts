@@ -9,4 +9,5 @@ export * from "./cards.js";
 export * from "./demo.js";
 export * from "./present-deepseek.js";
 export * from "./present-kimi.js";
+export * from "./present-compact.js";
 export * from "./parsers/index.js";
