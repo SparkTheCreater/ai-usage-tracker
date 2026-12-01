@@ -115,3 +115,21 @@ describe("旧版 Electron userData 迁移", () => {
   });
 });
 
+
+  it("规范化窗口位置，非法 bounds 会被丢弃", () => {
+    const valid = normalizeConfig({
+      windowBounds: { x: 1, y: 2, width: 3, height: 4 },
+      pinToDesktop: true,
+    }, "token");
+    expect(valid.windowBounds).toEqual({ x: 1, y: 2, width: 3, height: 4 });
+    expect(valid.alwaysOnTop).toBe(false);
+
+    const invalid = normalizeConfig({ windowBounds: { x: 1, y: "nope" } }, "token");
+    expect(invalid.windowBounds).toBeUndefined();
+  });
+
+  it("新旧目录相同或为空时不迁移", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "ai-usage-same-"));
+    await expect(migrateLegacyUserData(dir, dir)).resolves.toEqual({ migrated: false, copied: [] });
+    await expect(migrateLegacyUserData("", dir)).resolves.toEqual({ migrated: false, copied: [] });
+  });
