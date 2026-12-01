@@ -181,81 +181,118 @@ async function requestConsole(
   return { ...response, unauthorized };
 }
 
+function consoleUserInfoError(userRes: JsonResponse & { unauthorized: boolean }): string | undefined {
+  if (userRes.unauthorized) {
+    return "控制台登录已失效，请重新打开并登录 platform.kimi.com 或 platform.moonshot.cn";
+  }
+  if (!userRes.ok && userRes.status >= 500) {
+    return "开放平台控制台暂时不可用，请稍后重试";
+  }
+  return undefined;
+}
+
+async function fetchConsoleBills(
+  session: KimiConsoleSession,
+  origin: string,
+  oid: string,
+  startMs: number,
+  endMs: number,
+  now: Date,
+): Promise<{
+  daily?: ReturnType<typeof parseKimiOrganizationDailyBills>;
+  monthly?: ReturnType<typeof parseKimiOrganizationMonthlyBills>;
+}> {
+  let daily: ReturnType<typeof parseKimiOrganizationDailyBills> | undefined;
+  let monthly: ReturnType<typeof parseKimiOrganizationMonthlyBills> | undefined;
+  try {
+    const dailyRes = await requestConsole(session, origin, "organizationDailyBills", {
+      oid,
+      start: startMs,
+      end: endMs,
+    });
+    if (dailyRes.ok && !dailyRes.unauthorized) {
+      daily = parseKimiOrganizationDailyBills(dailyRes.data);
+    }
+  } catch {
+    // 日账单失败时再试月账单
+  }
+  try {
+    const monthlyRes = await requestConsole(session, origin, "organizationMonthlyBills", { oid });
+    if (monthlyRes.ok && !monthlyRes.unauthorized) {
+      monthly = parseKimiOrganizationMonthlyBills(monthlyRes.data, now);
+    }
+  } catch {
+    // 月账单可选
+  }
+  return { daily, monthly };
+}
+
+type ConsoleOriginAttempt =
+  | { ok: true; result: ConsoleCollectResult }
+  | { ok: false; lastError: string };
+
+async function tryCollectFromOrigin(
+  session: KimiConsoleSession,
+  origin: string,
+  startMs: number,
+  endMs: number,
+  now: Date,
+): Promise<ConsoleOriginAttempt> {
+  const userRes = await requestConsole(session, origin, "userInfo");
+  const userError = consoleUserInfoError(userRes);
+  if (userError) {
+    return { ok: false, lastError: userError };
+  }
+
+  const info = parseKimiConsoleUserInfo(userRes.data);
+  const oid = session.organizationId || info.organizationIds[0];
+  if (!oid) {
+    return { ok: false, lastError: "未能识别开放平台组织，请在控制台确认已登录后再刷新" };
+  }
+
+  const accountRes = await requestConsole(session, origin, "organizationAccountInfo", { oid });
+  const account = accountRes.unauthorized ? undefined : parseKimiOrganizationAccountInfo(accountRes.data);
+  const bills = await fetchConsoleBills(session, origin, oid, startMs, endMs, now);
+  const resolved = resolveKimiConsoleMonthSpend({
+    daily: bills.daily,
+    monthly: bills.monthly,
+    todayConsumeYuan: account?.todayConsumeYuan,
+    now,
+  });
+
+  if (account || resolved.amount !== undefined) {
+    session.origin = origin;
+    session.organizationId = oid;
+    await saveKimiConsoleSession(session);
+    return {
+      ok: true,
+      result: {
+        account,
+        spendYuan: resolved.amount,
+        spendNote: resolved.note,
+        origin,
+      },
+    };
+  }
+  return { ok: false, lastError: "已登录开放平台，但未能解析余额或本月花费" };
+}
+
 async function collectFromConsole(
   session: KimiConsoleSession,
   startMs: number,
   endMs: number,
   now: Date,
 ): Promise<ConsoleCollectResult> {
-  const site = detectKimiPlatformSite(session.origin);
-  const origins = consoleOriginsForSite(site, session.origin);
+  const origins = consoleOriginsForSite(detectKimiPlatformSite(session.origin), session.origin);
   let lastError: string | undefined;
 
   for (const origin of origins) {
     try {
-      const userRes = await requestConsole(session, origin, "userInfo");
-      if (userRes.unauthorized) {
-        lastError = "控制台登录已失效，请重新打开并登录 platform.kimi.com 或 platform.moonshot.cn";
-        continue;
+      const attempt = await tryCollectFromOrigin(session, origin, startMs, endMs, now);
+      if (attempt.ok) {
+        return attempt.result;
       }
-      if (!userRes.ok && userRes.status >= 500) {
-        lastError = "开放平台控制台暂时不可用，请稍后重试";
-        continue;
-      }
-
-      const info = parseKimiConsoleUserInfo(userRes.data);
-      const oid = session.organizationId || info.organizationIds[0];
-      if (!oid) {
-        lastError = "未能识别开放平台组织，请在控制台确认已登录后再刷新";
-        continue;
-      }
-
-      const accountRes = await requestConsole(session, origin, "organizationAccountInfo", { oid });
-      const account = accountRes.unauthorized ? undefined : parseKimiOrganizationAccountInfo(accountRes.data);
-
-      let daily: ReturnType<typeof parseKimiOrganizationDailyBills> | undefined;
-      let monthly: ReturnType<typeof parseKimiOrganizationMonthlyBills> | undefined;
-      try {
-        const dailyRes = await requestConsole(session, origin, "organizationDailyBills", {
-          oid,
-          start: startMs,
-          end: endMs,
-        });
-        if (dailyRes.ok && !dailyRes.unauthorized) {
-          daily = parseKimiOrganizationDailyBills(dailyRes.data);
-        }
-      } catch {
-        // 日账单失败时再试月账单
-      }
-      try {
-        const monthlyRes = await requestConsole(session, origin, "organizationMonthlyBills", { oid });
-        if (monthlyRes.ok && !monthlyRes.unauthorized) {
-          monthly = parseKimiOrganizationMonthlyBills(monthlyRes.data, now);
-        }
-      } catch {
-        // 月账单可选
-      }
-
-      const resolved = resolveKimiConsoleMonthSpend({
-        daily,
-        monthly,
-        todayConsumeYuan: account?.todayConsumeYuan,
-        now,
-      });
-
-      if (account || resolved.amount !== undefined) {
-        session.origin = origin;
-        session.organizationId = oid;
-        await saveKimiConsoleSession(session);
-        return {
-          account,
-          spendYuan: resolved.amount,
-          spendNote: resolved.note,
-          origin,
-        };
-      }
-
-      lastError = "已登录开放平台，但未能解析余额或本月花费";
+      lastError = attempt.lastError;
     } catch (error) {
       lastError = error instanceof Error ? error.message : "读取开放平台控制台失败";
     }
