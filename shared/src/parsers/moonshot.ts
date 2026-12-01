@@ -207,6 +207,24 @@ export function kimiConsoleApiUrl(
 }
 
 /** 控制台 localStorage 值可能被 JSON.stringify 包一层引号。 */
+function parsedKimiStorageText(trimmed: string): string | false {
+  if (!trimmed.startsWith("\"") && !trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+    return false;
+  }
+  try {
+    const parsed = JSON.parse(trimmed) as unknown;
+    if (typeof parsed === "string" && parsed.trim()) {
+      return parsed.trim();
+    }
+    if (typeof parsed === "number" && Number.isFinite(parsed)) {
+      return String(parsed);
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export function normalizeKimiLocalStorageValue(raw: string | null | undefined): string | undefined {
   if (raw == null) {
     return undefined;
@@ -215,20 +233,8 @@ export function normalizeKimiLocalStorageValue(raw: string | null | undefined): 
   if (!trimmed) {
     return undefined;
   }
-  if (trimmed.startsWith("\"") || trimmed.startsWith("{") || trimmed.startsWith("[")) {
-    try {
-      const parsed = JSON.parse(trimmed) as unknown;
-      if (typeof parsed === "string" && parsed.trim()) {
-        return parsed.trim();
-      }
-      if (typeof parsed === "number" && Number.isFinite(parsed)) {
-        return String(parsed);
-      }
-    } catch {
-      // 不是合法 JSON，按原字符串处理
-    }
-  }
-  return trimmed;
+  const parsed = parsedKimiStorageText(trimmed);
+  return parsed === false ? trimmed : parsed;
 }
 
 export function milliFenToYuan(value: number): number {
