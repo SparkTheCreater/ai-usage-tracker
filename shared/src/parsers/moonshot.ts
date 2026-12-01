@@ -419,30 +419,42 @@ export function parseKimiOrganizationMonthlyBills(
   return { totalYuan: 0, matched: false, fetched: true };
 }
 
-export function resolveKimiConsoleMonthSpend(input: {
+type KimiMonthSpendInput = {
   daily?: KimiConsoleBillSum;
   monthly?: { totalYuan: number; matched: boolean; fetched: boolean };
   todayConsumeYuan?: number;
   now: Date;
-}): { amount?: number; note?: string } {
-  let amount: number | undefined;
-  if (input.daily?.fetched) {
-    amount = input.daily.totalYuan;
-  } else if (input.monthly?.fetched && input.monthly.matched) {
-    amount = input.monthly.totalYuan;
-  } else if (input.monthly?.fetched) {
-    amount = 0;
-  }
+};
 
-  const today = toShanghaiDateString(input.now);
-  if (typeof input.todayConsumeYuan === "number") {
-    const alreadyIncluded = Boolean(input.daily?.dates.includes(today));
-    if (!alreadyIncluded) {
-      amount = (amount ?? 0) + input.todayConsumeYuan;
-      return { amount, note: "含控制台今日实时消耗" };
-    }
+function monthSpendFromBills(input: KimiMonthSpendInput): number | undefined {
+  if (input.daily?.fetched) {
+    return input.daily.totalYuan;
   }
-  return { amount };
+  if (input.monthly?.fetched && input.monthly.matched) {
+    return input.monthly.totalYuan;
+  }
+  if (input.monthly?.fetched) {
+    return 0;
+  }
+  return undefined;
+}
+
+function withTodayConsume(
+  amount: number | undefined,
+  input: KimiMonthSpendInput,
+): { amount?: number; note?: string } {
+  if (typeof input.todayConsumeYuan !== "number") {
+    return { amount };
+  }
+  const today = toShanghaiDateString(input.now);
+  if (input.daily?.dates.includes(today)) {
+    return { amount };
+  }
+  return { amount: (amount ?? 0) + input.todayConsumeYuan, note: "含控制台今日实时消耗" };
+}
+
+export function resolveKimiConsoleMonthSpend(input: KimiMonthSpendInput): { amount?: number; note?: string } {
+  return withTodayConsume(monthSpendFromBills(input), input);
 }
 
 /** 官方日账单：T 日数据通常在 T+1 日 07:00（北京时间）前出账。 */
