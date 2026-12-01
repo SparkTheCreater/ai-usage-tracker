@@ -143,27 +143,37 @@ export async function clearKimiConsoleSession(): Promise<void> {
   await storage.remove("kimiConsoleSession");
 }
 
-export async function loadKimiConsoleSession(): Promise<KimiConsoleSession | undefined> {
-  const read = async (area: chrome.storage.StorageArea): Promise<KimiConsoleSession | undefined> => {
-    const stored = await area.get("kimiConsoleSession");
-    const value = stored.kimiConsoleSession as KimiConsoleSession | undefined;
-    if (value && typeof value.origin === "string" && typeof value.token === "string" && value.token) {
-      return {
-        origin: value.origin,
-        token: value.token,
-        refreshToken: typeof value.refreshToken === "string" && value.refreshToken ? value.refreshToken : undefined,
-        organizationId:
-          typeof value.organizationId === "string" && value.organizationId ? value.organizationId : undefined,
-      };
-    }
-    return undefined;
-  };
+function optionalSessionField(value: unknown): string | undefined {
+  return typeof value === "string" && value ? value : undefined;
+}
 
+function parseStoredKimiSession(value: unknown): KimiConsoleSession | undefined {
+  if (!value || typeof value !== "object") {
+    return undefined;
+  }
+  const session = value as KimiConsoleSession;
+  if (typeof session.origin === "string" && typeof session.token === "string" && session.token) {
+    return {
+      origin: session.origin,
+      token: session.token,
+      refreshToken: optionalSessionField(session.refreshToken),
+      organizationId: optionalSessionField(session.organizationId),
+    };
+  }
+  return undefined;
+}
+
+async function readKimiSessionArea(area: chrome.storage.StorageArea): Promise<KimiConsoleSession | undefined> {
+  const stored = await area.get("kimiConsoleSession");
+  return parseStoredKimiSession(stored.kimiConsoleSession);
+}
+
+export async function loadKimiConsoleSession(): Promise<KimiConsoleSession | undefined> {
   if (chrome.storage.session) {
-    const session = await read(chrome.storage.session);
+    const session = await readKimiSessionArea(chrome.storage.session);
     if (session) {
       return session;
     }
   }
-  return read(chrome.storage.local);
+  return readKimiSessionArea(chrome.storage.local);
 }
