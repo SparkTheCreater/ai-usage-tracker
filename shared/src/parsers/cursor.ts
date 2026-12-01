@@ -7,6 +7,7 @@ import {
 } from "../parse-utils.js";
 import type { DiagnosticField, ProviderCard, UsageMetric } from "../types.js";
 import { makeCard, withUpdatedAt } from "../cards.js";
+import { formatUsd } from "../format.js";
 import { formatShanghaiShortDate, periodFromStartEnd } from "../periods.js";
 
 export const CURSOR_INCLUDED_LABEL = "Included（Cursor）";
@@ -166,30 +167,77 @@ function usedLimit(
   return { used, limit, percent: (used / limit) * 100 };
 }
 
+/**
+ * Cursor usage-summary / get-current-period-usage 的金额字段按美分计。
+ * 例如 individualUsage.onDemand.used = 2029 表示 $20.29，而不是 $2,029.00。
+ * 明确带 Usd 后缀的字段视为已是美元；带 Cents 后缀的一律除以 100。
+ * 百分比字段不得走此换算。
+ */
+export function cursorCentsToUsd(value: number, fieldName = ""): number {
+  const name = fieldName.toLowerCase();
+  if (name.includes("usd")) {
+    return value;
+  }
+  if (name.includes("cents")) {
+    return value / 100;
+  }
+  // 控制台常见约定：整型为美分；已带小数则视为美元，避免二次换算。
+  if (Number.isInteger(value)) {
+    return value / 100;
+  }
+  return value;
+}
+
+function firstNumberWithPath(
+  source: Record<string, unknown>,
+  paths: string[],
+): { value: number; path: string } | undefined {
+  for (const path of paths) {
+    const value = firstNumber(source, [path]);
+    if (typeof value === "number") {
+      return { value, path };
+    }
+  }
+  return undefined;
+}
+
 function parseOnDemandFromObject(source: Record<string, unknown>, generic = false): {
   used?: number;
   currency?: string;
 } {
-  const usedCents = firstNumber(source, ["usedCents", "used_cents", "spendCents"]);
-  if (typeof usedCents === "number") {
-    return {
-      used: usedCents / 100,
-      currency: firstString(source, ["currency"]) ?? "USD",
-    };
+  const currency =
+    firstString(source, generic ? ["currency"] : ["onDemandCurrency", "currency", "on_demand_currency"]) ?? "USD";
+
+  const cents = firstNumberWithPath(source, [
+    "usedCents",
+    "used_cents",
+    "spendCents",
+    "spend_cents",
+    "onDemandUsedCents",
+    "on_demand_used_cents",
+  ]);
+  if (cents) {
+    return { used: cents.value / 100, currency };
   }
+
+  const usd = firstNumberWithPath(source, ["usedUsd", "usedUSD", "used_usd", "spendUsd", "spend_usd", "onDemandUsedUsd"]);
+  if (usd) {
+    return { used: usd.value, currency };
+  }
+
   const usedPaths = generic
-    ? ["used", "spend", "amount", "total", "usedUsd", "usedUSD"]
-    : ["onDemandUsed", "on_demand_used", "onDemandSpend", "onDemandUsedCents", "on_demand_used_cents"];
-  const used = firstNumber(source, usedPaths);
-  if (typeof used === "number") {
-    const cents = firstNumber(source, ["onDemandUsedCents", "on_demand_used_cents"]);
-    if (!generic && typeof cents === "number") {
-      return { used: cents / 100, currency: firstString(source, ["onDemandCurrency", "currency"]) ?? "USD" };
-    }
-    return {
-      used,
-      currency: firstString(source, ["currency", "onDemandCurrency"]) ?? "USD",
-    };
+    ? ["used", "spend", "amount", "total", "limit"]
+    : [
+        "onDemandUsed",
+        "on_demand_used",
+        "onDemandSpend",
+        "on_demand_spend",
+        "spendLimitUsage",
+        "spend_limit_usage",
+      ];
+  const used = firstNumberWithPath(source, usedPaths);
+  if (used) {
+    return { used: cursorCentsToUsd(used.value, used.path), currency };
   }
   return {};
 }
@@ -314,7 +362,8 @@ function usageNote(used?: number, limit?: number): string | undefined {
   if (typeof used !== "number" || typeof limit !== "number") {
     return undefined;
   }
-  return `已用 ${used} / 上限 ${limit}`;
+  // used / limit 与接口金额同为美分，进度条百分比用原始比值，注释换算为美元。
+  return `已用 ${formatUsd(cursorCentsToUsd(used))} / 上限 ${formatUsd(cursorCentsToUsd(limit))}`;
 }
 
 export function buildCursorMetrics(usage: CursorUsage): UsageMetric[] {

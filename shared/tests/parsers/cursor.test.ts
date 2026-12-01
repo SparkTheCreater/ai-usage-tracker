@@ -155,4 +155,61 @@ describe("Cursor 订阅解析器", () => {
     expect(usage.membershipType).toBe("business");
     expect(usage.autoPercentUsed).toBe(10);
   });
+
+  it("把 individualUsage.onDemand.used 的美分 2029 解析为 20.29 美元", () => {
+    const usage = parseCursorUsage({
+      membershipType: "pro_plus",
+      billingCycleStart: "2026-11-06T00:00:00.000Z",
+      billingCycleEnd: "2026-12-06T00:00:00.000Z",
+      individualUsage: {
+        plan: {
+          autoPercentUsed: 41.2,
+          apiPercentUsed: 8,
+          used: 2029,
+          limit: 10000,
+        },
+        onDemand: { used: 2029, currency: "USD" },
+      },
+    });
+    expect(usage.onDemandUsed).toBeCloseTo(20.29);
+    expect(usage.onDemandCurrency).toBe("USD");
+    // 进度条用 used/limit 的原始比值，不得把百分比再除以 100。
+    expect(usage.autoPercentUsed).toBeCloseTo(41.2);
+    expect(usage.apiPercentUsed).toBe(8);
+
+    const metrics = buildCursorMetrics(usage);
+    const onDemand = metrics.find((item) => item.id === "on-demand");
+    expect(onDemand?.kind).toBe("currency");
+    expect(onDemand?.value).toBeCloseTo(20.29);
+    expect(onDemand?.unit).toBe("USD");
+    const included = metrics.find((item) => item.id === "auto-pool");
+    expect(included?.percent).toBeCloseTo(41.2);
+    expect(included?.note).toBe("已用 $20.29 / 上限 $100.00");
+  });
+
+  it("usedUsd 已是美元不再换算；顶层 onDemandSpend 整型按美分处理", () => {
+    const alreadyUsd = parseCursorUsage({
+      onDemand: { usedUsd: 20.29, currency: "USD" },
+    });
+    expect(alreadyUsd.onDemandUsed).toBeCloseTo(20.29);
+
+    const spend = parseCursorUsage({
+      onDemandSpend: 2029,
+    });
+    expect(spend.onDemandUsed).toBeCloseTo(20.29);
+
+    const fractional = parseCursorUsage({
+      onDemand: { used: 20.29 },
+    });
+    expect(fractional.onDemandUsed).toBeCloseTo(20.29);
+  });
+
+  it("百分比缺失时按 used/limit 计算进度，比值不受美分换算影响", () => {
+    const usage = parseCursorUsage({
+      individualUsage: { plan: { used: 2029, limit: 10000 } },
+    });
+    expect(usage.autoPercentUsed).toBeCloseTo(20.29);
+    const metrics = buildCursorMetrics(usage);
+    expect(metrics[0]?.percent).toBeCloseTo(20.29);
+  });
 });
