@@ -52,14 +52,21 @@ export function createDeepSeekConsoleUsageRange(now: Date = new Date()): DeepSee
   };
 }
 
-export function deepSeekConsoleCostUrl(now: Date = new Date()): string {
+function deepSeekConsoleUrl(
+  path: string,
+  query: (range: DeepSeekConsoleUsageRange) => string,
+  now: Date = new Date(),
+): string {
   const range = createDeepSeekConsoleUsageRange(now);
-  return `${DEEPSEEK_CONSOLE_ORIGIN}${DEEPSEEK_CONSOLE_COST_PATH}?start=${range.start}&end=${range.end}&tz=${range.tz}`;
+  return `${DEEPSEEK_CONSOLE_ORIGIN}${path}?${query(range)}`;
+}
+
+export function deepSeekConsoleCostUrl(now: Date = new Date()): string {
+  return deepSeekConsoleUrl(DEEPSEEK_CONSOLE_COST_PATH, (range) => `start=${range.start}&end=${range.end}&tz=${range.tz}`, now);
 }
 
 export function deepSeekConsoleLegacyCostUrl(now: Date = new Date()): string {
-  const range = createDeepSeekConsoleUsageRange(now);
-  return `${DEEPSEEK_CONSOLE_ORIGIN}${DEEPSEEK_CONSOLE_LEGACY_COST_PATH}?month=${range.month}&year=${range.year}`;
+  return deepSeekConsoleUrl(DEEPSEEK_CONSOLE_LEGACY_COST_PATH, (range) => `month=${range.month}&year=${range.year}`, now);
 }
 
 /**
