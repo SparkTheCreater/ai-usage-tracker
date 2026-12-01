@@ -60,9 +60,17 @@ describe("Kimi / Moonshot 解析器", () => {
   it("优雅处理 data_not_ready，不把未出账金额写成 0", () => {
     const payload = { error: { type: "data_not_ready", message: "data_not_ready" } };
     expect(isDataNotReady(payload)).toBe(true);
+    expect(isDataNotReady({ error: { type: "data_not_ready" } })).toBe(true);
+    expect(
+      isDataNotReady({ error: { message: "temporarily unavailable", type: "data_not_ready" } }),
+    ).toBe(true);
+    expect(isDataNotReady({}, 425)).toBe(true);
+    expect(isDataNotReady({}, 409)).toBe(true);
+    expect(isDataNotReady({}, 200)).toBe(false);
     const bills = parseMoonshotDailyBills(payload, 425);
     expect(bills.dataNotReady).toBe(true);
     expect(bills.totalYuan).toBeNull();
+    expect(bills.dayCount).toBe(0);
     expect(bills.message).toContain("07:00");
   });
 
@@ -101,12 +109,26 @@ describe("Kimi 开放平台控制台会话解析", () => {
     expect(
       parseKimiConsoleRefresh({ code: 0, data: { token: "n1", rtoken: "r1" } }),
     ).toEqual({ token: "n1", refreshToken: "r1" });
+    expect(parseKimiConsoleRefresh({ token: "flat", rtoken: "rflat" })).toEqual({
+      token: "flat",
+      refreshToken: "rflat",
+    });
+    expect(parseKimiConsoleRefresh(null)).toEqual({ token: undefined, refreshToken: undefined });
   });
 
   it("code=401 视为登录失效，不把错误体当成余额", () => {
     expect(() => unwrapKimiConsoleData({ code: 401, msg: "unauthorized" })).toThrow(
       KimiConsoleAuthError,
     );
+    expect(() => unwrapKimiConsoleData({ msg: "unauthorized" }, 401)).toThrow(
+      KimiConsoleAuthError,
+    );
+    expect(() => unwrapKimiConsoleData({ msg: "forbidden" }, 403)).toThrow(
+      KimiConsoleAuthError,
+    );
+    expect(unwrapKimiConsoleData({ token: "ok" }, 200)).toEqual({ token: "ok" });
+    expect(unwrapKimiConsoleData("not-json", 200)).toBe("not-json");
+    expect(unwrapKimiConsoleData(null, 200)).toBeNull();
   });
 
   it("从 userInfo 读取组织 ID，并从 organizationAccountInfo 按 1 元 = 100,000 毫分解析余额", () => {
@@ -196,6 +218,9 @@ describe("Kimi 开放平台控制台会话解析", () => {
     expect(kimiConsoleSpendCutoff(new Date("2026-12-02T06:30:00+08:00")).lastCompleteDate).toBe(
       "2026-11-30",
     );
+    expect(kimiConsoleSpendCutoff(new Date("2026-12-02T07:00:00+08:00")).lastCompleteDate).toBe(
+      "2026-12-01",
+    );
   });
 });
 
@@ -251,6 +276,7 @@ describe("控制台站点与账单回退", () => {
 
     const totalOnly = parseMoonshotDailyBills({ data: { total_amount: 500_000 } });
     expect(totalOnly.totalYuan).toBeCloseTo(5);
+    expect(totalOnly.dataNotReady).toBe(false);
     expect(totalOnly.dayCount).toBe(0);
   });
 
@@ -322,6 +348,8 @@ describe("控制台站点与账单回退", () => {
     expect(listed.totalYuan).toBeCloseTo(3);
     const empty = parseMoonshotDailyBills({ data: 1 });
     expect(empty.dayCount).toBe(0);
+    expect(empty.totalYuan).toBe(0);
+    expect(empty.dataNotReady).toBe(false);
   });
 
   it("userInfo 在 data 非对象时返回空组织列表", () => {
@@ -348,4 +376,81 @@ describe("控制台站点与账单回退", () => {
     expect(monthly.fetched).toBe(true);
     expect(monthly.matched).toBe(false);
     expect(monthly.totalYuan).toBe(0);
+  });
+
+
+  it("缺代金券或现金字段时按 0 计，不把缺失写成 1", () => {
+    expect(
+      parseMoonshotBalance({ data: { available_balance: 12.5 } }),
+    ).toEqual({
+      availableBalance: 12.5,
+      voucherBalance: 0,
+      cashBalance: 0,
+    });
+
+    const cashOnly = parseKimiOrganizationAccountInfo({
+      code: 0,
+      data: { cur: 200_000 },
+    });
+    expect(cashOnly).toEqual({
+      cashBalance: 2,
+      voucherBalance: 0,
+      availableBalance: 2,
+      todayConsumeYuan: undefined,
+      holdAmountYuan: undefined,
+    });
+  });
+
+  it("日账单行只有充值或只有代金券时按 0 补齐另一项，空账单合计为 0", () => {
+    const rechargeOnly = parseKimiOrganizationDailyBills({
+      code: 0,
+      data: [{ date: "2026-12-01", recharge_fee: 100_000 }],
+    });
+    expect(rechargeOnly.totalYuan).toBe(1);
+    expect(rechargeOnly.dayCount).toBe(1);
+
+    const voucherOnly = parseKimiOrganizationDailyBills({
+      code: 0,
+      data: [{ date: "2026-12-01", voucher_fee: 200_000 }],
+    });
+    expect(voucherOnly.totalYuan).toBe(2);
+    expect(voucherOnly.dayCount).toBe(1);
+
+    const empty = parseKimiOrganizationDailyBills({ code: 0, data: [] });
+    expect(empty.totalYuan).toBe(0);
+    expect(empty.dayCount).toBe(0);
+    expect(empty.dates).toEqual([]);
+
+    const skipped = parseKimiOrganizationDailyBills({
+      code: 0,
+      data: [{ date: "2026-12-01" }],
+    });
+    expect(skipped.totalYuan).toBe(0);
+    expect(skipped.dayCount).toBe(0);
+  });
+
+  it("官方日账单在无金额明细时合计为 0，单日金额不被阈值吃掉", () => {
+    const single = parseMoonshotDailyBills({
+      data: { items: [{ amount: 100_000 }] },
+    });
+    expect(single.totalYuan).toBe(1);
+    expect(single.dayCount).toBe(1);
+    expect(single.dataNotReady).toBe(false);
+
+    const noAmounts = parseMoonshotDailyBills({
+      data: { items: [{ date: "2026-12-01" }] },
+    });
+    expect(noAmounts.totalYuan).toBe(0);
+    expect(noAmounts.dayCount).toBe(0);
+    expect(noAmounts.dataNotReady).toBe(false);
+  });
+
+  it("localStorage 只解开带引号的字符串，对象、数组和布尔值保持原文", () => {
+    expect(normalizeKimiLocalStorageValue('"tok-quoted"')).toBe("tok-quoted");
+    expect(normalizeKimiLocalStorageValue('""')).toBe('""');
+    expect(normalizeKimiLocalStorageValue('"   "')).toBe('"   "');
+    expect(normalizeKimiLocalStorageValue('"unterminated')).toBe('"unterminated');
+    expect(normalizeKimiLocalStorageValue('{"token":"x"}')).toBe('{"token":"x"}');
+    expect(normalizeKimiLocalStorageValue("[1,2]")).toBe("[1,2]");
+    expect(normalizeKimiLocalStorageValue("true")).toBe("true");
   });

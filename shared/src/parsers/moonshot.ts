@@ -44,8 +44,8 @@ export function parseMoonshotBalance(payload: unknown): MoonshotBalance {
   }
   return {
     availableBalance,
-    voucherBalance: firstNumber(root, ["voucher_balance", "voucherBalance"]) ?? 0,
-    cashBalance: firstNumber(root, ["cash_balance", "cashBalance"]) ?? 0,
+    voucherBalance: firstNumber(root, ["voucher_balance", "voucherBalance"]) || 0,
+    cashBalance: firstNumber(root, ["cash_balance", "cashBalance"]) || 0,
   };
 }
 
@@ -63,7 +63,7 @@ export function isDataNotReady(payload: unknown, status?: number): boolean {
   if (status === 425 || status === 409) {
     return true;
   }
-  const haystack = `${readErrorMessage(payload, "")} ${moonshotErrorType(payload) ?? ""}`;
+  const haystack = `${readErrorMessage(payload, "")} ${moonshotErrorType(payload) || ""}`;
   return containsToken(haystack, "data_not_ready") || containsToken(haystack, "data not ready");
 }
 
@@ -124,7 +124,7 @@ export function parseMoonshotDailyBills(payload: unknown, status?: number): Moon
 
   const { sum, count } = sumDailyBillAmounts(items);
   return {
-    totalYuan: count > 0 || items.length === 0 ? toYuanFromBillingUnit(sum) : 0,
+    totalYuan: toYuanFromBillingUnit(sum),
     dataNotReady: false,
     dayCount: count,
   };
@@ -208,16 +208,13 @@ export function kimiConsoleApiUrl(
 
 /** 控制台 localStorage 值可能被 JSON.stringify 包一层引号。 */
 function parsedKimiStorageText(trimmed: string): string | false {
-  if (!trimmed.startsWith("\"") && !trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+  if (!trimmed.startsWith("\"")) {
     return false;
   }
   try {
     const parsed = JSON.parse(trimmed) as unknown;
     if (typeof parsed === "string" && parsed.trim()) {
       return parsed.trim();
-    }
-    if (typeof parsed === "number" && Number.isFinite(parsed)) {
-      return String(parsed);
     }
     return false;
   } catch {
@@ -269,7 +266,7 @@ export function unwrapKimiConsoleData(payload: unknown, status?: number): unknow
 }
 
 export function parseKimiConsoleRefresh(payload: unknown): { token?: string; refreshToken?: string } {
-  const root = isRecord(payload) && payload.data !== undefined ? unwrapData(payload) : payload;
+  const root = unwrapData(payload);
   return {
     token: firstString(root, ["token", "access_token", "accessToken"]),
     refreshToken: firstString(root, ["rtoken", "refresh_token", "refreshToken"]),
@@ -331,8 +328,8 @@ export function parseKimiOrganizationAccountInfo(payload: unknown): KimiConsoleA
   if (cashUnits === undefined && voucherUnits === undefined) {
     return undefined;
   }
-  const cashBalance = milliFenToYuan(cashUnits ?? 0);
-  const voucherBalance = milliFenToYuan(voucherUnits ?? 0);
+  const cashBalance = milliFenToYuan(cashUnits || 0);
+  const voucherBalance = milliFenToYuan(voucherUnits || 0);
   const todayUnits = firstNumber(root, ["today_consume", "todayConsume"]);
   const holdUnits = firstNumber(root, ["hold_amount", "holdAmount"]);
   return {
@@ -348,7 +345,7 @@ function billRowUnits(item: Record<string, unknown>): number | undefined {
   const recharge = firstNumber(item, ["recharge_fee", "rechargeFee"]);
   const voucher = firstNumber(item, ["voucher_fee", "voucherFee"]);
   if (recharge !== undefined || voucher !== undefined) {
-    return (recharge ?? 0) + (voucher ?? 0);
+    return (recharge || 0) + (voucher || 0);
   }
   return firstNumber(item, ["amount", "total", "total_amount", "consumption", "consumed"]);
 }
@@ -450,7 +447,7 @@ function withTodayConsume(
   if (input.daily?.dates.includes(today)) {
     return { amount };
   }
-  return { amount: (amount ?? 0) + input.todayConsumeYuan, note: "含控制台今日实时消耗" };
+  return { amount: (amount || 0) + input.todayConsumeYuan, note: "含控制台今日实时消耗" };
 }
 
 export function resolveKimiConsoleMonthSpend(input: KimiMonthSpendInput): { amount?: number; note?: string } {
