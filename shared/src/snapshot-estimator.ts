@@ -61,13 +61,8 @@ export function snapshotsInPeriod(
 }
 
 function detectTopUp(samples: BalanceSnapshot[]): boolean {
-  for (let i = 1; i < samples.length; i += 1) {
-    const previous = samples[i - 1];
-    const current = samples[i];
-    if (!previous || !current) {
-      continue;
-    }
-    if (current.balance > previous.balance) {
+  for (let i = 0; i < samples.length - 1; i += 1) {
+    if (samples[i + 1]!.balance > samples[i]!.balance) {
       return true;
     }
   }
@@ -95,18 +90,8 @@ export function estimatePeriodSpend(
     };
   }
 
-  const first = samples[0];
-  const last = samples[samples.length - 1];
-  if (!first || !last) {
-    return {
-      amount: null,
-      estimated: true,
-      sampleCount: samples.length,
-      topUpDetected: false,
-      warning: "快照数据不完整，暂无法估算本周期花费",
-    };
-  }
-
+  const first = samples[0]!;
+  const last = samples[samples.length - 1]!;
   const topUpDetected = detectTopUp(samples);
   const amount = first.balance - last.balance;
   const result: SpendEstimate = {

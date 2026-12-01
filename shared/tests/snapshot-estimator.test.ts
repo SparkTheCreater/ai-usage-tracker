@@ -29,6 +29,8 @@ describe("余额日快照估算器", () => {
     expect(empty.amount).toBeNull();
     expect(empty.estimated).toBe(true);
     expect(empty.warning).toContain("暂无余额快照");
+    expect(empty.topUpDetected).toBe(false);
+    expect(empty.sampleCount).toBe(0);
 
     const single = estimatePeriodSpend(
       [{ date: "2026-12-02", balance: 50 }],
@@ -38,6 +40,7 @@ describe("余额日快照估算器", () => {
     expect(single.amount).toBeNull();
     expect(single.sampleCount).toBe(1);
     expect(single.warning).toContain("快照不足");
+    expect(single.topUpDetected).toBe(false);
   });
 
   it("用周期内首尾快照差额估算花费，并忽略周期外样本", () => {
@@ -91,3 +94,41 @@ describe("上海日期字符串", () => {
     expect(isShanghaiDateString("2026-00-01")).toBe(false);
   });
 });
+
+  it("恰好两天快照也可估算；余额持平不算充值，首日回升要标出", () => {
+    const twoDays = estimatePeriodSpend(
+      [
+        { date: "2026-12-01", balance: 100 },
+        { date: "2026-12-02", balance: 80 },
+      ],
+      "2026-12-01",
+      "2027-01-01",
+    );
+    expect(twoDays.amount).toBe(20);
+    expect(twoDays.sampleCount).toBe(2);
+    expect(twoDays.topUpDetected).toBe(false);
+    expect(twoDays.estimated).toBe(true);
+
+    const flat = estimatePeriodSpend(
+      [
+        { date: "2026-12-01", balance: 100 },
+        { date: "2026-12-02", balance: 100 },
+      ],
+      "2026-12-01",
+      "2027-01-01",
+    );
+    expect(flat.amount).toBe(0);
+    expect(flat.topUpDetected).toBe(false);
+
+    const firstPairTopUp = estimatePeriodSpend(
+      [
+        { date: "2026-12-01", balance: 50 },
+        { date: "2026-12-02", balance: 80 },
+        { date: "2026-12-03", balance: 70 },
+      ],
+      "2026-12-01",
+      "2027-01-01",
+    );
+    expect(firstPairTopUp.topUpDetected).toBe(true);
+    expect(firstPairTopUp.amount).toBe(-20);
+  });
