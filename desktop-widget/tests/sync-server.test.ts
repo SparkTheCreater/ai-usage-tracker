@@ -151,3 +151,40 @@ describe("本机同步服务", () => {
       expect(JSON.stringify(body)).not.toContain(token);
     });
   });
+
+  it("不支持的方法返回 405；推送处理失败时返回 500，且不含 Token", async () => {
+    const token = generateSyncToken();
+    const server = await createSyncServer({
+      host: "127.0.0.1",
+      port: 0,
+      token,
+      getSnapshot: () => null,
+      onSnapshot: async () => {
+        throw new Error("disk full");
+      },
+    });
+    try {
+      const pairing = await fetch(`${server.url}${SYNC_PAIRING_PATH}`, { method: "POST" });
+      expect(pairing.status).toBe(405);
+      const usage = await fetch(`${server.url}${SYNC_PATH}`, {
+        method: "PUT",
+        headers: { [SYNC_TOKEN_HEADER]: token },
+      });
+      expect(usage.status).toBe(405);
+      const snapshot = generateDemoSnapshot(new Date("2026-12-01T08:00:00.000Z"));
+      const failed = await fetch(`${server.url}${SYNC_PATH}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          [SYNC_TOKEN_HEADER]: token,
+        },
+        body: JSON.stringify(snapshot),
+      });
+      expect(failed.status).toBe(500);
+      const body = await failed.json();
+      expect(body.message).toBe("disk full");
+      expect(JSON.stringify(body)).not.toContain(token);
+    } finally {
+      await server.close();
+    }
+  });
