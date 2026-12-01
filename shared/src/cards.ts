@@ -29,6 +29,7 @@ export function errorCard(id: ProviderId, message: string, extras?: Partial<Prov
     period: extras?.period,
     unofficial: extras?.unofficial,
     updatedAt: extras?.updatedAt,
+    diagnostics: extras?.diagnostics,
   });
 }
 

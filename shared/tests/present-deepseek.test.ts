@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEEPSEEK_BALANCE_HINT,
+  DEEPSEEK_CONSOLE_EXPIRED_MESSAGE,
+  DEEPSEEK_CONSOLE_FETCH_FAILED_MESSAGE,
   DEEPSEEK_NOT_CONFIGURED_MESSAGE,
   createCalendarMonthPeriod,
   presentDeepSeekUsage,
 } from "../src/index.js";
 
-const period = createCalendarMonthPeriod(new Date("2026-12-01T08:00:00.000Z"));
+const now = new Date("2026-12-01T08:00:00.000Z");
+const period = createCalendarMonthPeriod(now);
 
 describe("DeepSeek 免 Key 展示", () => {
   it("既没有 API Key 也未登录控制台时才显示未配置", () => {
@@ -14,51 +16,87 @@ describe("DeepSeek 免 Key 展示", () => {
       hasApiKey: false,
       hasUserToken: false,
       period,
+      now,
     });
     expect(card.status).toBe("not-configured");
     expect(card.message).toBe(DEEPSEEK_NOT_CONFIGURED_MESSAGE);
     expect(card.metrics).toHaveLength(0);
   });
 
-  it("未填 API Key 但控制台已返回花费时，仍展示本月花费并提示可补填 Key 查看余额", () => {
+  it("未填 API Key 但控制台已返回花费时，仍展示本月花费并提示刷新控制台查看余额", () => {
     const card = presentDeepSeekUsage({
       hasApiKey: false,
       hasUserToken: true,
       cost: 12.68,
       costFromConsole: true,
+      spendSource: "console-session",
       period,
+      now,
     });
     expect(card.status).toBe("degraded");
-    expect(card.message).toBe(DEEPSEEK_BALANCE_HINT);
+    expect(card.message).toContain("未能读取余额");
     const spend = card.metrics.find((item) => item.id === "spend");
     expect(spend?.value).toBe(12.68);
     expect(spend?.estimated).toBeFalsy();
+    expect(spend?.note).toContain("来源：控制台会话");
     expect(card.metrics.find((item) => item.id === "balance")).toBeUndefined();
   });
 
-  it("未填 API Key 时可用控制台余额加花费完整展示", () => {
+  it("未填 API Key 时可用控制台余额加花费完整展示，并标明数据来源", () => {
     const card = presentDeepSeekUsage({
       hasApiKey: false,
       hasUserToken: true,
-      balance: { currency: "CNY", totalBalance: 47.32, grantedBalance: 0, toppedUpBalance: 47.32 },
+      balance: { currency: "CNY", totalBalance: 47.32, grantedBalance: 10, toppedUpBalance: 37.32 },
+      balanceSource: "console-session",
       cost: 3.5,
       costFromConsole: true,
+      spendSource: "console-session",
       period,
+      now,
     });
     expect(card.status).toBe("ok");
     expect(card.message).toBeUndefined();
-    expect(card.metrics.find((item) => item.id === "balance")?.value).toBe(47.32);
-    expect(card.metrics.find((item) => item.id === "spend")?.value).toBe(3.5);
+    const balance = card.metrics.find((item) => item.id === "balance");
+    expect(balance?.value).toBe(47.32);
+    expect(balance?.note).toContain("赠送 10 / 充值 37.32");
+    expect(balance?.note).toContain("来源：控制台会话");
+    const spend = card.metrics.find((item) => item.id === "spend");
+    expect(spend?.value).toBe(3.5);
+    expect(spend?.note).toContain("来源：控制台会话");
   });
 
-  it("已登录但接口都失败时不显示未配置，而是给出可操作的失败说明", () => {
+  it("已登录但接口都失败时给出可操作提示，并保留脱敏诊断信息", () => {
     const card = presentDeepSeekUsage({
       hasApiKey: false,
       hasUserToken: true,
       period,
+      now,
+      diagnostics: [
+        { path: "console.get_user_summary.status", value: 200 },
+        { path: "console.get_user_summary.code", value: 40003 },
+      ],
     });
     expect(card.status).toBe("unavailable");
-    expect(card.message).toContain("已检测到控制台登录");
-    expect(card.message).toContain(DEEPSEEK_BALANCE_HINT);
+    expect(card.message).toBe(DEEPSEEK_CONSOLE_FETCH_FAILED_MESSAGE);
+    expect(card.message).not.toContain("填写 API Key");
+    expect(card.metrics).toEqual([]);
+    expect(card.diagnostics).toEqual([
+      { path: "console.get_user_summary.status", value: 200 },
+      { path: "console.get_user_summary.code", value: 40003 },
+    ]);
+  });
+
+  it("token 失效时提示刷新控制台页面，不编造数字", () => {
+    const card = presentDeepSeekUsage({
+      hasApiKey: false,
+      hasUserToken: true,
+      consoleUnauthorized: true,
+      period,
+      now,
+      diagnostics: [{ path: "console.by_api_key_cost.code", value: 40003 }],
+    });
+    expect(card.status).toBe("unavailable");
+    expect(card.message).toBe(DEEPSEEK_CONSOLE_EXPIRED_MESSAGE);
+    expect(card.metrics).toEqual([]);
   });
 });

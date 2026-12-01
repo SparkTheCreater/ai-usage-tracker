@@ -68,8 +68,8 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 
 chrome.runtime.onMessage.addListener((message: BackgroundMessage, _sender, sendResponse) => {
   void (async () => {
-    if (message.type === "DEEPSEEK_USER_TOKEN" && message.token) {
-      await saveDeepseekUserToken(message.token);
+    if (message.type === "DEEPSEEK_USER_TOKEN") {
+      await saveDeepseekUserToken(message.token ?? "");
       sendResponse({ ok: true });
       return;
     }

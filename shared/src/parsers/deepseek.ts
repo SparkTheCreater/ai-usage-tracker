@@ -1,10 +1,129 @@
-import { asArray, asNumber, firstNumber, isRecord, unwrapData } from "../parse-utils.js";
+import {
+  asArray,
+  asNumber,
+  asString,
+  firstNumber,
+  isRecord,
+  unwrapData,
+} from "../parse-utils.js";
+import { getShanghaiCalendarMonth } from "../periods.js";
+import { SHANGHAI_OFFSET_SECONDS } from "../types.js";
 
 export interface DeepSeekBalanceInfo {
   currency: string;
   totalBalance: number;
   grantedBalance: number;
   toppedUpBalance: number;
+}
+
+export interface DeepSeekConsoleStatus {
+  ok: boolean;
+  unauthorized: boolean;
+  httpStatus?: number;
+  code?: number;
+  bizCode?: number;
+  message?: string;
+}
+
+export const DEEPSEEK_CONSOLE_ORIGIN = "https://platform.deepseek.com";
+export const DEEPSEEK_CONSOLE_SUMMARY_PATH = "/api/v0/users/get_user_summary";
+export const DEEPSEEK_CONSOLE_COST_PATH = "/api/v0/usage/by_api_key/cost";
+export const DEEPSEEK_CONSOLE_LEGACY_COST_PATH = "/api/v0/usage/cost";
+export const DEEPSEEK_CONSOLE_SUMMARY_URL = `${DEEPSEEK_CONSOLE_ORIGIN}${DEEPSEEK_CONSOLE_SUMMARY_PATH}`;
+export const DEEPSEEK_CONSOLE_TZ_SECONDS = SHANGHAI_OFFSET_SECONDS;
+
+export interface DeepSeekConsoleUsageRange {
+  start: number;
+  end: number;
+  tz: number;
+  year: number;
+  month: number;
+}
+
+/** Asia/Shanghai 自然月：start/end 为 Unix 秒，左闭右开，tz=28800。 */
+export function createDeepSeekConsoleUsageRange(now: Date = new Date()): DeepSeekConsoleUsageRange {
+  const month = getShanghaiCalendarMonth(now);
+  return {
+    start: month.startUnixSec,
+    end: month.endUnixSec,
+    tz: DEEPSEEK_CONSOLE_TZ_SECONDS,
+    year: month.year,
+    month: month.month,
+  };
+}
+
+export function deepSeekConsoleCostUrl(now: Date = new Date()): string {
+  const range = createDeepSeekConsoleUsageRange(now);
+  return `${DEEPSEEK_CONSOLE_ORIGIN}${DEEPSEEK_CONSOLE_COST_PATH}?start=${range.start}&end=${range.end}&tz=${range.tz}`;
+}
+
+export function deepSeekConsoleLegacyCostUrl(now: Date = new Date()): string {
+  const range = createDeepSeekConsoleUsageRange(now);
+  return `${DEEPSEEK_CONSOLE_ORIGIN}${DEEPSEEK_CONSOLE_LEGACY_COST_PATH}?month=${range.month}&year=${range.year}`;
+}
+
+/**
+ * 控制台把登录态存在 localStorage.userToken，格式为 {"value":"<jwt>","__version":"0"}；
+ * 登出后 value 为 null。不能把整段 JSON 当作 Bearer。
+ */
+export function parseDeepSeekUserToken(raw: string | null | undefined): string | undefined {
+  if (raw == null) {
+    return undefined;
+  }
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === "null") {
+    return undefined;
+  }
+  if (trimmed.startsWith("{") || trimmed.startsWith("\"")) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (typeof parsed === "string" && parsed.trim() && parsed.trim() !== "null") {
+        return parsed.trim();
+      }
+      if (isRecord(parsed)) {
+        const value = parsed.value ?? parsed.token ?? parsed.access_token;
+        if (typeof value === "string" && value.trim() && value.trim() !== "null") {
+          return value.trim();
+        }
+        return undefined;
+      }
+    } catch {
+      // 不是 JSON，按原字符串处理
+    }
+  }
+  return trimmed;
+}
+
+export function readDeepSeekConsoleStatus(
+  payload: unknown,
+  httpStatus?: number,
+): DeepSeekConsoleStatus {
+  const code = isRecord(payload) ? asNumber(payload.code) : undefined;
+  const bizCode = isRecord(payload) && isRecord(payload.data) ? asNumber(payload.data.biz_code) : undefined;
+  const message =
+    (isRecord(payload) ? asString(payload.msg) ?? asString(payload.message) : undefined) ??
+    (isRecord(payload) && isRecord(payload.data) ? asString(payload.data.biz_msg) : undefined);
+  const unauthorized =
+    httpStatus === 401 ||
+    code === 40002 ||
+    code === 40003 ||
+    bizCode === 40002 ||
+    bizCode === 40003;
+  const httpOk = httpStatus === undefined || (httpStatus >= 200 && httpStatus < 300);
+  const ok =
+    httpOk &&
+    !unauthorized &&
+    (code === undefined || code === 0) &&
+    (bizCode === undefined || bizCode === 0);
+  return { ok, unauthorized, httpStatus, code, bizCode, message };
+}
+
+export function unwrapDeepSeekBizData(payload: unknown): unknown {
+  let current = unwrapData(payload);
+  if (isRecord(current) && current.biz_data !== undefined) {
+    current = current.biz_data;
+  }
+  return current;
 }
 
 export function parseDeepSeekBalance(payload: unknown): DeepSeekBalanceInfo[] {
@@ -49,9 +168,106 @@ export function pickPreferredBalance(
   return infos.find((item) => item.currency.toUpperCase() === "CNY") ?? infos[0];
 }
 
-/** 汇总 buckets[].cost，支持直接数组或包在 data 里。 */
+function walletAmount(item: unknown): { currency: string; amount: number } | undefined {
+  if (!isRecord(item)) {
+    return undefined;
+  }
+  const amount = firstNumber(item, ["balance", "total_balance", "totalBalance", "amount"]);
+  if (amount === undefined) {
+    return undefined;
+  }
+  return { currency: String(item.currency ?? item.Currency ?? "CNY"), amount };
+}
+
+/** 控制台 GET /api/v0/users/get_user_summary：normal_wallets 为充值，bonus_wallets 为赠送。 */
+export function parseDeepSeekUserSummary(payload: unknown): DeepSeekBalanceInfo | undefined {
+  const status = readDeepSeekConsoleStatus(payload);
+  if (!status.ok) {
+    return undefined;
+  }
+  const root = unwrapDeepSeekBizData(payload);
+  if (!isRecord(root)) {
+    return pickPreferredBalance(parseDeepSeekBalance(payload));
+  }
+
+  const byCurrency = new Map<string, { granted: number; toppedUp: number }>();
+  const add = (items: unknown[], field: "granted" | "toppedUp"): void => {
+    for (const item of items) {
+      const parsed = walletAmount(item);
+      if (!parsed) {
+        continue;
+      }
+      const current = byCurrency.get(parsed.currency) ?? { granted: 0, toppedUp: 0 };
+      current[field] += parsed.amount;
+      byCurrency.set(parsed.currency, current);
+    }
+  };
+  add(asArray(root.normal_wallets ?? root.normalWallets), "toppedUp");
+  add(asArray(root.bonus_wallets ?? root.bonusWallets), "granted");
+
+  if (byCurrency.size === 0) {
+    return pickPreferredBalance(parseDeepSeekBalance(payload));
+  }
+
+  const preferred =
+    byCurrency.get("CNY") !== undefined
+      ? (["CNY", byCurrency.get("CNY")!] as const)
+      : ([...byCurrency.entries()][0] as [string, { granted: number; toppedUp: number }]);
+  const [currency, amounts] = preferred;
+  return {
+    currency,
+    totalBalance: amounts.granted + amounts.toppedUp,
+    grantedBalance: amounts.granted,
+    toppedUpBalance: amounts.toppedUp,
+  };
+}
+
+function sumSeriesCosts(series: unknown[]): number | undefined {
+  let sum = 0;
+  let found = false;
+  for (const item of series) {
+    if (!isRecord(item)) {
+      continue;
+    }
+    const buckets = asArray(item.buckets);
+    for (const bucket of buckets) {
+      const cost = isRecord(bucket)
+        ? asNumber(bucket.cost) ?? asNumber(bucket.amount) ?? asNumber(bucket.total)
+        : asNumber(bucket);
+      if (cost !== undefined) {
+        sum += cost;
+        found = true;
+      }
+    }
+  }
+  return found ? sum : undefined;
+}
+
+/**
+ * 汇总本月花费。优先解析控制台 by_api_key/cost 的
+ * biz_data.data[].series[].buckets[].cost，并兼容旧的 buckets[] / total_cost。
+ */
 export function parseDeepSeekCost(payload: unknown): number | undefined {
-  const root = unwrapData(payload);
+  const status = readDeepSeekConsoleStatus(payload);
+  if (status.unauthorized || (isRecord(payload) && status.code !== undefined && !status.ok)) {
+    return undefined;
+  }
+
+  const root = unwrapDeepSeekBizData(payload);
+  if (isRecord(root) && Array.isArray(root.data)) {
+    const groups = root.data.filter(isRecord);
+    if (groups.length === 0) {
+      return 0;
+    }
+    const preferred =
+      groups.find((item) => String(item.currency ?? "").toUpperCase() === "CNY") ?? groups[0];
+    const series = asArray(preferred?.series);
+    return sumSeriesCosts(series) ?? 0;
+  }
+  if (isRecord(root) && Array.isArray(root.series)) {
+    return sumSeriesCosts(root.series) ?? 0;
+  }
+
   const buckets = isRecord(root) && Array.isArray(root.buckets)
     ? root.buckets
     : Array.isArray(root)

@@ -1,4 +1,5 @@
 import {
+  parseDeepSeekUserToken,
   type BalanceSnapshot,
   type KimiConsoleSession,
   type UsageSnapshot,
@@ -97,27 +98,29 @@ export async function saveCache(patch: Partial<ExtensionCache>): Promise<void> {
 }
 
 export async function saveDeepseekUserToken(token: string): Promise<void> {
-  const session = chrome.storage.session;
-  if (session) {
-    await session.set({ deepseekUserToken: token });
+  const parsed = parseDeepSeekUserToken(token);
+  const storage = chrome.storage.session ?? chrome.storage.local;
+  if (!parsed) {
+    await storage.remove("deepseekUserToken");
     return;
   }
-  await chrome.storage.local.set({ deepseekUserToken: token });
+  await storage.set({ deepseekUserToken: parsed });
 }
 
 export async function loadDeepseekUserToken(): Promise<string | undefined> {
-  const session = chrome.storage.session;
-  if (session) {
-    const stored = await session.get("deepseekUserToken");
-    const token = stored.deepseekUserToken;
-    if (typeof token === "string" && token) {
+  const read = async (area: chrome.storage.StorageArea): Promise<string | undefined> => {
+    const stored = await area.get("deepseekUserToken");
+    return typeof stored.deepseekUserToken === "string"
+      ? parseDeepSeekUserToken(stored.deepseekUserToken)
+      : undefined;
+  };
+  if (chrome.storage.session) {
+    const token = await read(chrome.storage.session);
+    if (token) {
       return token;
     }
   }
-  const local = await chrome.storage.local.get("deepseekUserToken");
-  return typeof local.deepseekUserToken === "string" && local.deepseekUserToken
-    ? local.deepseekUserToken
-    : undefined;
+  return read(chrome.storage.local);
 }
 
 export type { KimiConsoleSession };

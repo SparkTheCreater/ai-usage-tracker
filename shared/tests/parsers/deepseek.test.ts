@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  createDeepSeekConsoleUsageRange,
+  deepSeekConsoleCostUrl,
+  deepSeekConsoleLegacyCostUrl,
   parseDeepSeekBalance,
   parseDeepSeekCost,
+  parseDeepSeekUserSummary,
+  parseDeepSeekUserToken,
   pickPreferredBalance,
+  readDeepSeekConsoleStatus,
 } from "../../src/index.js";
 
 describe("DeepSeek 解析器", () => {
@@ -63,5 +69,108 @@ describe("DeepSeek 解析器", () => {
     expect(parseDeepSeekCost({ data: { buckets: [{ amount: 3 }] } })).toBe(3);
     expect(parseDeepSeekCost({ total_cost: "8.8" })).toBe(8.8);
     expect(parseDeepSeekCost({ buckets: [] })).toBeUndefined();
+  });
+
+  it("从 localStorage.userToken 的 JSON 包装中取出真正的会话 token", () => {
+    expect(parseDeepSeekUserToken('{"value":"sess-abc","__version":"0"}')).toBe("sess-abc");
+    expect(parseDeepSeekUserToken("sess-abc")).toBe("sess-abc");
+    expect(parseDeepSeekUserToken('{"value":null,"__version":"0"}')).toBeUndefined();
+    expect(parseDeepSeekUserToken("")).toBeUndefined();
+    expect(parseDeepSeekUserToken(null)).toBeUndefined();
+  });
+
+  it("识别控制台 HTTP 200 但 code 为 40002/40003 的登录失效", () => {
+    expect(readDeepSeekConsoleStatus({ code: 40002, msg: "Missing Token", data: null }, 200)).toEqual(
+      expect.objectContaining({ ok: false, unauthorized: true, code: 40002 }),
+    );
+    expect(
+      readDeepSeekConsoleStatus(
+        { code: 40003, msg: "Authorization Failed (invalid token)", data: null },
+        200,
+      ).unauthorized,
+    ).toBe(true);
+    expect(readDeepSeekConsoleStatus({ code: 0, data: { biz_code: 0, biz_data: {} } }, 200).ok).toBe(
+      true,
+    );
+  });
+
+  it("解析 get_user_summary 的 normal_wallets / bonus_wallets 为余额", () => {
+    const balance = parseDeepSeekUserSummary({
+      code: 0,
+      data: {
+        biz_code: 0,
+        biz_data: {
+          normal_wallets: [{ currency: "CNY", balance: "37.32", token_estimation: "1" }],
+          bonus_wallets: [{ currency: "CNY", balance: "10.00" }],
+          total_costs: [{ currency: "CNY", amount: "79.59" }],
+        },
+      },
+    });
+    expect(balance).toEqual({
+      currency: "CNY",
+      totalBalance: 47.32,
+      grantedBalance: 10,
+      toppedUpBalance: 37.32,
+    });
+    expect(parseDeepSeekUserSummary({ code: 40003, msg: "Authorization Failed (invalid token)" })).toBeUndefined();
+    expect(parseDeepSeekUserSummary({ code: 0, data: { biz_code: 0, biz_data: {} } })).toBeUndefined();
+  });
+
+  it("汇总 by_api_key/cost 的 series 桶花费，并优先人民币", () => {
+    const cost = parseDeepSeekCost({
+      code: 0,
+      data: {
+        biz_code: 0,
+        biz_data: {
+          start: 1764518400,
+          end: 1767196800,
+          bucket: "1d",
+          data: [
+            {
+              currency: "USD",
+              series: [{ model: "deepseek-v4-flash", buckets: [{ time: 1764518400, cost: "99" }] }],
+            },
+            {
+              currency: "CNY",
+              series: [
+                {
+                  model: "deepseek-v4-flash",
+                  buckets: [
+                    { time: 1764518400, cost: "1.20" },
+                    { time: 1764604800, cost: "2.50" },
+                  ],
+                },
+                { model: "deepseek-v4-pro", buckets: [{ time: 1764518400, cost: "0.30" }] },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    expect(cost).toBeCloseTo(4.0);
+    expect(
+      parseDeepSeekCost({
+        code: 0,
+        data: { biz_code: 0, biz_data: { data: [] } },
+      }),
+    ).toBe(0);
+    expect(parseDeepSeekCost({ code: 40003, msg: "Authorization Failed (invalid token)" })).toBeUndefined();
+  });
+
+  it("按 Asia/Shanghai 自然月计算控制台花费接口的 start/end/tz", () => {
+    const now = new Date("2026-12-15T08:00:00+08:00");
+    const range = createDeepSeekConsoleUsageRange(now);
+    expect(range.tz).toBe(28800);
+    expect(range.year).toBe(2026);
+    expect(range.month).toBe(12);
+    expect(range.start).toBe(Math.floor(Date.parse("2026-11-30T16:00:00.000Z") / 1000));
+    expect(range.end).toBe(Math.floor(Date.parse("2026-12-31T16:00:00.000Z") / 1000));
+    expect(range.end).toBeGreaterThan(range.start);
+    expect(deepSeekConsoleCostUrl(now)).toBe(
+      `https://platform.deepseek.com/api/v0/usage/by_api_key/cost?start=${range.start}&end=${range.end}&tz=28800`,
+    );
+    expect(deepSeekConsoleLegacyCostUrl(now)).toBe(
+      "https://platform.deepseek.com/api/v0/usage/cost?month=12&year=2026",
+    );
   });
 });
