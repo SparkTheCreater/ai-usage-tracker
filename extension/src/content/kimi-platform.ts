@@ -1,27 +1,8 @@
+import { normalizeKimiLocalStorageValue } from "@ai-usage-tracker/shared";
+
 function readLocal(key: string): string | undefined {
   try {
-    const raw = localStorage.getItem(key);
-    if (raw == null) {
-      return undefined;
-    }
-    const trimmed = raw.trim();
-    if (!trimmed) {
-      return undefined;
-    }
-    if (trimmed.startsWith("\"") || trimmed.startsWith("{") || trimmed.startsWith("[")) {
-      try {
-        const parsed: unknown = JSON.parse(trimmed);
-        if (typeof parsed === "string" && parsed.trim()) {
-          return parsed.trim();
-        }
-        if (typeof parsed === "number" && Number.isFinite(parsed)) {
-          return String(parsed);
-        }
-      } catch {
-        // 不是 JSON，按原值处理
-      }
-    }
-    return trimmed;
+    return normalizeKimiLocalStorageValue(localStorage.getItem(key));
   } catch {
     return undefined;
   }
