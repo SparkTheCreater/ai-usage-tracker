@@ -11,8 +11,11 @@ export function stripForbiddenFields<T>(value: T): T {
 }
 
 function stripInner(value: unknown, depth: number): unknown {
-  if (depth > 20 || value === null || value === undefined) {
+  if (value === null || value === undefined) {
     return value;
+  }
+  if (depth > 20) {
+    return Array.isArray(value) ? [] : typeof value === "object" ? {} : value;
   }
   if (Array.isArray(value)) {
     return value.map((item) => stripInner(item, depth + 1));

@@ -34,6 +34,21 @@ describe("快照脱敏与校验", () => {
   it("非法结构返回 null", () => {
     expect(sanitizeUsageSnapshot({ hello: 1 })).toBeNull();
     expect(sanitizeUsageSnapshot(null)).toBeNull();
+    const validCard = {
+      id: "deepseek",
+      title: "DeepSeek",
+      status: "ok",
+      metrics: [],
+    };
+    expect(
+      sanitizeUsageSnapshot({ version: "0.0", generatedAt: "2026-12-01T00:00:00.000Z", cards: [validCard] }),
+    ).toBeNull();
+    expect(
+      sanitizeUsageSnapshot({ version: SNAPSHOT_VERSION, generatedAt: "2026-12-01T00:00:00.000Z", cards: { id: "x" } }),
+    ).toBeNull();
+    expect(
+      sanitizeUsageSnapshot({ version: SNAPSHOT_VERSION, cards: [validCard] }),
+    ).toBeNull();
   });
 
   it("演示快照包含四家卡片且标记为 demo", () => {
@@ -48,3 +63,53 @@ describe("快照脱敏与校验", () => {
     expect(sanitizeUsageSnapshot(demo)?.demo).toBe(true);
   });
 });
+
+  it("卡片缺 title 或 metrics、或 cards 含 null 时判定为非法", () => {
+    const base = { version: SNAPSHOT_VERSION, generatedAt: "2026-12-01T00:00:00.000Z" };
+    expect(sanitizeUsageSnapshot({ ...base, cards: [null] })).toBeNull();
+    expect(sanitizeUsageSnapshot({ ...base, cards: ["nope"] })).toBeNull();
+    expect(
+      sanitizeUsageSnapshot({
+        ...base,
+        cards: [{ id: "deepseek", title: "DeepSeek" }],
+      }),
+    ).toBeNull();
+    expect(
+      sanitizeUsageSnapshot({
+        ...base,
+        cards: [{ id: "deepseek", metrics: [] }],
+      }),
+    ).toBeNull();
+  });
+
+  it("超过 20 层的嵌套对象停止递归并丢弃深处密钥，恰好 20 层仍会剥离", () => {
+    const wrap = (value: unknown, times: number): unknown => {
+      let current = value;
+      for (let i = 0; i < times; i += 1) {
+        current = { wrap: current };
+      }
+      return current;
+    };
+    const tooDeep = wrap({ apiKey: "sk-deep", visible: "ok" }, 21);
+    const capped = stripForbiddenFields(tooDeep) as { wrap?: unknown };
+    let cursor: unknown = capped;
+    for (let i = 0; i < 21; i += 1) {
+      cursor = (cursor as { wrap?: unknown }).wrap;
+    }
+    expect(cursor).toEqual({});
+
+    const atCap = wrap({ apiKey: "sk-keep-out", visible: "ok" }, 20);
+    const stripped = stripForbiddenFields(atCap);
+    expect(JSON.stringify(stripped)).not.toContain("sk-keep-out");
+    expect(JSON.stringify(stripped)).toContain("ok");
+
+    let tooDeepArr: unknown = { apiKey: "sk-arr", visible: "ok" };
+    for (let i = 0; i < 21; i += 1) {
+      tooDeepArr = [tooDeepArr];
+    }
+    let arrCursor: unknown = stripForbiddenFields(tooDeepArr);
+    for (let i = 0; i < 21; i += 1) {
+      arrCursor = (arrCursor as unknown[])[0];
+    }
+    expect(arrCursor).toEqual({});
+  });
