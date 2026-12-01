@@ -98,6 +98,25 @@ describe("Cursor 采集", () => {
     const spend = card.metrics.find((item) => item.id === "on-demand");
     expect(spend?.value).toBeCloseTo(20.29);
   });
+
+  it("已连接但响应没有用量字段时不编造数字", async () => {
+    stubChrome({ cookie: "session-token" });
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ membershipType: "hidden" })));
+    const card = await collectCursor(now);
+    expect(["unavailable", "degraded"]).toContain(card.status);
+    expect(card.metrics.every((item) => item.id !== "invented")).toBe(true);
+  });
+
+  it("请求抛出异常时返回错误卡片", async () => {
+    stubChrome({ cookie: "session-token" });
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      throw new Error("network down");
+    }));
+    const card = await collectCursor(now);
+    expect(card.status).toBe("error");
+    expect(card.message).toContain("network down");
+    expect(card.metrics).toEqual([]);
+  });
 });
 
 describe("Grok Bot 采集", () => {
@@ -133,6 +152,25 @@ describe("Grok Bot 采集", () => {
     expect(card.status).toBe("ok");
     expect(card.metrics.find((item) => item.id === "weekly-quota")?.percent).toBeCloseTo(45.3);
     expect(card.metrics.find((item) => item.id === "reset")?.text).toContain("12月2日");
+  });
+
+  it("响应没有额度字段时不编造数字", async () => {
+    stubChrome({ cookie: "grok-session" });
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ ok: true })));
+    const card = await collectGrokBot(now);
+    expect(card.status).toBe("unavailable");
+    expect(card.metrics).toEqual([]);
+  });
+
+  it("请求抛出异常时带上引导文案", async () => {
+    stubChrome({ cookie: "grok-session" });
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      throw new Error("network down");
+    }));
+    const card = await collectGrokBot(now);
+    expect(card.status).toBe("unavailable");
+    expect(card.message).toContain("network down");
+    expect(card.message).toContain(GROK_BOT_GUIDANCE);
   });
 });
 
@@ -245,5 +283,175 @@ describe("Kimi 开放平台采集", () => {
     const result = await collectMoonshot({ apiKey: "sk-kimi", history: [], now, session: null });
     expect(["ok", "degraded", "estimated"]).toContain(result.card.status);
     expect(result.card.metrics.find((item) => item.id === "balance")?.value).toBeCloseTo(87.64);
+  });
+
+  it("控制台会话可用时展示余额和本月花费", async () => {
+    stubChrome();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("endpoint=userInfo")) {
+          return jsonResponse({ code: 0, data: { organizations: [{ id: "org-1" }] } });
+        }
+        if (url.includes("endpoint=organizationAccountInfo")) {
+          return jsonResponse({ code: 0, data: { cur: 8_764_000, voucher_cur: 0 } });
+        }
+        if (url.includes("endpoint=organizationDailyBills")) {
+          return jsonResponse({
+            code: 0,
+            data: [{ date: "2026-12-01", recharge_fee: 159_000, voucher_fee: 0 }],
+          });
+        }
+        return jsonResponse({ code: 0, data: [] });
+      }),
+    );
+    const result = await collectMoonshot({
+      apiKey: "",
+      history: [],
+      now,
+      session: { origin: "https://platform.moonshot.cn", token: "console-token" },
+    });
+    expect(result.card.status).toBe("ok");
+    expect(result.card.metrics.find((item) => item.id === "balance")?.value).toBeCloseTo(87.64);
+    expect(result.card.metrics.find((item) => item.id === "spend")?.value).toBeCloseTo(1.59);
+  });
+
+  it("控制台 401 且有 refreshToken 时会刷新后再拉用量", async () => {
+    stubChrome();
+    let userInfoCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("endpoint=refreshToken")) {
+          return jsonResponse({ data: { token: "new-token", rtoken: "new-rt" } });
+        }
+        if (url.includes("endpoint=userInfo")) {
+          userInfoCalls += 1;
+          if (userInfoCalls === 1) {
+            return jsonResponse({ code: 401, message: "unauthorized" }, 401);
+          }
+          return jsonResponse({ code: 0, data: { organizations: [{ id: "org-1" }] } });
+        }
+        if (url.includes("endpoint=organizationAccountInfo")) {
+          return jsonResponse({ code: 0, data: { cur: 1_000_000 } });
+        }
+        if (url.includes("endpoint=organizationDailyBills")) {
+          return jsonResponse({
+            code: 0,
+            data: [{ date: "2026-12-01", recharge_fee: 100_000, voucher_fee: 0 }],
+          });
+        }
+        return jsonResponse({ code: 0, data: [] });
+      }),
+    );
+    const result = await collectMoonshot({
+      apiKey: "",
+      history: [],
+      now,
+      session: {
+        origin: "https://platform.moonshot.cn",
+        token: "expired",
+        refreshToken: "rt",
+      },
+    });
+    expect(result.card.status).toBe("ok");
+    expect(result.card.metrics.find((item) => item.id === "balance")?.value).toBeCloseTo(10);
+  });
+
+  it("Admin Key 可用官方日账单作为本月花费", async () => {
+    stubChrome();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/v1/users/me/balance")) {
+          return jsonResponse({
+            data: { available_balance: 87.64, voucher_balance: 0, cash_balance: 87.64 },
+          });
+        }
+        if (url.includes("daily_bills")) {
+          return jsonResponse({
+            data: [{ date: "2026-12-01", amount: 200_000 }],
+          });
+        }
+        return jsonResponse({ data: [] }, 404);
+      }),
+    );
+    const result = await collectMoonshot({
+      apiKey: "sk-admin-test",
+      history: [],
+      now,
+      session: null,
+    });
+    expect(["ok", "degraded"]).toContain(result.card.status);
+    expect(result.card.metrics.find((item) => item.id === "balance")?.value).toBeCloseTo(87.64);
+    expect(result.card.metrics.find((item) => item.id === "spend")?.value).toBeCloseTo(2);
+  });
+
+  it("没有控制台花费时可用余额快照估算，并标明估算", async () => {
+    stubChrome();
+    const later = new Date("2026-12-15T08:00:00.000Z");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/v1/users/me/balance")) {
+          return jsonResponse({
+            data: { available_balance: 80, voucher_balance: 0, cash_balance: 80 },
+          });
+        }
+        return jsonResponse({ data: [] }, 404);
+      }),
+    );
+    const result = await collectMoonshot({
+      apiKey: "sk-kimi",
+      history: [
+        { date: "2026-12-01", balance: 100 },
+        { date: "2026-12-14", balance: 82 },
+      ],
+      now: later,
+      session: null,
+    });
+    expect(result.card.status).toBe("estimated");
+    const spend = result.card.metrics.find((item) => item.id === "spend");
+    expect(spend?.estimated).toBe(true);
+    expect(typeof spend?.value).toBe("number");
+    expect(result.card.message).toContain("请登录开放平台控制台");
+  });
+
+  it("官方 Key 与登录站点不匹配时给出站点提示", async () => {
+    stubChrome();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("api.moonshot.cn") && url.includes("balance")) {
+          return jsonResponse({ error: "unauthorized" }, 401);
+        }
+        if (url.includes("endpoint=userInfo")) {
+          return jsonResponse({ code: 0, data: { organizations: [{ id: "org-1" }] } });
+        }
+        if (url.includes("endpoint=organizationAccountInfo")) {
+          return jsonResponse({ code: 0, data: { cur: 1_000_000 } });
+        }
+        if (url.includes("endpoint=organizationDailyBills")) {
+          return jsonResponse({
+            code: 0,
+            data: [{ date: "2026-12-01", recharge_fee: 0, voucher_fee: 0 }],
+          });
+        }
+        return jsonResponse({ code: 0, data: [] });
+      }),
+    );
+    const result = await collectMoonshot({
+      apiKey: "sk-kimi",
+      history: [],
+      now,
+      session: { origin: "https://platform.moonshot.cn", token: "console-token" },
+    });
+    expect(result.card.message ?? "").toMatch(/站点不匹配|未能读取|API Key/);
+    expect(result.card.metrics.find((item) => item.id === "balance")?.value).toBeCloseTo(10);
   });
 });
