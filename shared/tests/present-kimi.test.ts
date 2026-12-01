@@ -98,3 +98,52 @@ describe("Kimi / Moonshot 开放平台展示与免 Key 降级", () => {
     expect(card.message).toContain("未能读取");
   });
 });
+
+  it("只有 API Key 但读不到数据时提示登录控制台，不编造数字", () => {
+    const card = presentMoonshotUsage({
+      hasApiKey: true,
+      hasConsoleSession: false,
+      period,
+      now,
+    });
+    expect(card.status).toBe("unavailable");
+    expect(card.metrics).toEqual([]);
+    expect(card.message).toContain("已配置 API Key");
+  });
+
+  it("有余额但没有花费时降级展示，估算但无金额时也保持 degraded", () => {
+    const missingSpend = presentMoonshotUsage({
+      hasApiKey: true,
+      hasConsoleSession: false,
+      period,
+      now,
+      balance: { availableBalance: 10, cashBalance: 10, voucherBalance: 0 },
+      balanceSource: "official-api",
+    });
+    expect(missingSpend.status).toBe("degraded");
+    expect(missingSpend.metrics.find((item) => item.id === "balance")?.value).toBe(10);
+
+    const estimatedMissing = presentMoonshotUsage({
+      hasApiKey: true,
+      hasConsoleSession: false,
+      period,
+      now,
+      balance: { availableBalance: 10, cashBalance: 10, voucherBalance: 0 },
+      spendEstimated: true,
+    });
+    expect(estimatedMissing.status).toBe("degraded");
+  });
+
+  it("国际站余额使用美元单位", () => {
+    const card = presentMoonshotUsage({
+      hasApiKey: true,
+      hasConsoleSession: true,
+      period,
+      now,
+      site: "intl",
+      balance: { availableBalance: 12, cashBalance: 12, voucherBalance: 0 },
+      spendYuan: 1,
+    });
+    expect(card.metrics.find((item) => item.id === "balance")?.unit).toBe("USD");
+    expect(card.metrics.find((item) => item.id === "spend")?.unit).toBe("USD");
+  });

@@ -174,3 +174,26 @@ describe("DeepSeek 解析器", () => {
     );
   });
 });
+
+  it("汇总 series 中的数字桶和 amount 字段，跳过无效项", () => {
+    expect(
+      parseDeepSeekCost({
+        series: [{ buckets: [1.2, { amount: 0.3 }, "skip"] }, "nope", { buckets: [{ total: 0.5 }] }],
+      }),
+    ).toBeCloseTo(2.0);
+    expect(parseDeepSeekCost({ data: { data: [] } })).toBe(0);
+  });
+
+  it("user_summary 在没有人民币钱包时使用其他币种，并跳过无效钱包", () => {
+    const summary = parseDeepSeekUserSummary({
+      code: 0,
+      data: {
+        normalWallets: [{ Currency: "USD", amount: 5 }, "bad", { Currency: "USD" }],
+        bonusWallets: [{ Currency: "USD", balance: 1 }],
+      },
+    });
+    expect(summary?.currency).toBe("USD");
+    expect(summary?.toppedUpBalance).toBe(5);
+    expect(summary?.grantedBalance).toBe(1);
+    expect(summary?.totalBalance).toBe(6);
+  });

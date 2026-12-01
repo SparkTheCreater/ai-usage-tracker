@@ -241,3 +241,78 @@ describe("控制台站点与账单回退", () => {
     expect(daily.dates).toContain("2026-12-10");
   });
 });
+
+  it("官方日账单支持 items 包装和总额回退", () => {
+    const wrapped = parseMoonshotDailyBills({
+      data: { items: [{ amount: 200_000 }, { cost: 100_000 }, "skip"] },
+    });
+    expect(wrapped.totalYuan).toBeCloseTo(3);
+    expect(wrapped.dayCount).toBe(2);
+
+    const totalOnly = parseMoonshotDailyBills({ data: { total_amount: 500_000 } });
+    expect(totalOnly.totalYuan).toBeCloseTo(5);
+    expect(totalOnly.dayCount).toBe(0);
+  });
+
+  it("userInfo 支持多种组织字段，并把当前组织放到最前", () => {
+    const info = parseKimiConsoleUserInfo({
+      code: 0,
+      data: {
+        organization_list: ["", { org_id: "org-b" }, "org-c"],
+        current_organization_id: "org-current",
+      },
+    });
+    expect(info.organizationIds[0]).toBe("org-current");
+    expect(info.organizationIds).toContain("org-b");
+    expect(info.organizationIds).toContain("org-c");
+  });
+
+  it("组织账户可解析代金券、今日消耗和冻结金额", () => {
+    const account = parseKimiOrganizationAccountInfo({
+      code: 0,
+      data: { voucher_cur: 200_000, today_consume: 50_000, hold_amount: 10_000 },
+    });
+    expect(account?.cashBalance).toBe(0);
+    expect(account?.voucherBalance).toBeCloseTo(2);
+    expect(account?.availableBalance).toBeCloseTo(2);
+    expect(account?.todayConsumeYuan).toBeCloseTo(0.5);
+    expect(account?.holdAmountYuan).toBeCloseTo(0.1);
+  });
+
+  it("日账单可从 list 字段读取，并跳过没有金额的行", () => {
+    const daily = parseKimiOrganizationDailyBills({
+      code: 0,
+      data: { list: [{ day: "2026-12-01", amount: 100_000 }, { date: "2026-12-02" }] },
+    });
+    expect(daily.fetched).toBe(true);
+    expect(daily.totalYuan).toBeCloseTo(1);
+    expect(daily.dayCount).toBe(1);
+    expect(daily.dates).toContain("2026-12-01");
+  });
+
+  it("无日账单时用当月月账单，未匹配则花费为 0", () => {
+    const now = new Date("2026-12-15T08:00:00+08:00");
+    const matched = resolveKimiConsoleMonthSpend({
+      monthly: { totalYuan: 4.5, matched: true, fetched: true },
+      now,
+    });
+    expect(matched.amount).toBeCloseTo(4.5);
+
+    const unmatched = resolveKimiConsoleMonthSpend({
+      monthly: { totalYuan: 9, matched: false, fetched: true },
+      now,
+    });
+    expect(unmatched.amount).toBe(0);
+
+    const todayOnly = resolveKimiConsoleMonthSpend({
+      todayConsumeYuan: 1.2,
+      now,
+    });
+    expect(todayOnly.amount).toBeCloseTo(1.2);
+  });
+
+  it("localStorage 数字 JSON 与非法 JSON 都能安全处理", () => {
+    expect(normalizeKimiLocalStorageValue("123")).toBe("123");
+    expect(normalizeKimiLocalStorageValue("{not-json")).toBe("{not-json");
+    expect(normalizeKimiLocalStorageValue(JSON.stringify(88))).toBe("88");
+  });
