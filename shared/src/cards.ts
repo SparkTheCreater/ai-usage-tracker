@@ -21,16 +21,25 @@ export function notConfiguredCard(id: ProviderId, message: string): ProviderCard
   return makeCard(id, { status: "not-configured", message, metrics: [] });
 }
 
-export function errorCard(id: ProviderId, message: string, extras?: Partial<ProviderCard>): ProviderCard {
+function statusMessageCard(
+  id: ProviderId,
+  status: "error" | "unavailable",
+  message: string,
+  extras?: Partial<ProviderCard>,
+): ProviderCard {
   return makeCard(id, {
-    status: "error",
+    status,
     message,
     metrics: extras?.metrics ?? [],
     period: extras?.period,
     unofficial: extras?.unofficial,
     updatedAt: extras?.updatedAt,
-    diagnostics: extras?.diagnostics,
+    diagnostics: status === "error" ? extras?.diagnostics : undefined,
   });
+}
+
+export function errorCard(id: ProviderId, message: string, extras?: Partial<ProviderCard>): ProviderCard {
+  return statusMessageCard(id, "error", message, extras);
 }
 
 export function unavailableCard(
@@ -38,14 +47,7 @@ export function unavailableCard(
   message: string,
   extras?: Partial<ProviderCard>,
 ): ProviderCard {
-  return makeCard(id, {
-    status: "unavailable",
-    message,
-    metrics: extras?.metrics ?? [],
-    period: extras?.period,
-    unofficial: extras?.unofficial,
-    updatedAt: extras?.updatedAt,
-  });
+  return statusMessageCard(id, "unavailable", message, extras);
 }
 
 export function withUpdatedAt(card: ProviderCard, at: Date = new Date()): ProviderCard {
