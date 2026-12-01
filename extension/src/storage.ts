@@ -1,4 +1,8 @@
-import type { BalanceSnapshot, UsageSnapshot } from "@ai-usage-tracker/shared";
+import {
+  resolveKimiMembershipEnabled,
+  type BalanceSnapshot,
+  type UsageSnapshot,
+} from "@ai-usage-tracker/shared";
 
 export interface ExtensionSettings {
   deepseekApiKey: string;
@@ -30,7 +34,7 @@ const SETTINGS_KEYS = [
 const DEFAULT_SETTINGS: ExtensionSettings = {
   deepseekApiKey: "",
   moonshotApiKey: "",
-  kimiMembershipEnabled: false,
+  kimiMembershipEnabled: true,
   syncToken: "",
   demoMode: false,
   refreshIntervalMinutes: 15,
@@ -48,11 +52,24 @@ export function normalizeRefreshInterval(value: unknown): number {
 }
 
 export async function loadSettings(): Promise<ExtensionSettings> {
-  const stored = await chrome.storage.local.get([...SETTINGS_KEYS]);
+  const stored = await chrome.storage.local.get([
+    ...SETTINGS_KEYS,
+    "kimiMembershipMigrated",
+  ]);
+  const membership = resolveKimiMembershipEnabled({
+    kimiMembershipEnabled: stored.kimiMembershipEnabled,
+    kimiMembershipMigrated: stored.kimiMembershipMigrated,
+  });
+  if (membership.shouldPersistMigration) {
+    await chrome.storage.local.set({
+      kimiMembershipEnabled: true,
+      kimiMembershipMigrated: true,
+    });
+  }
   return {
     deepseekApiKey: String(stored.deepseekApiKey ?? DEFAULT_SETTINGS.deepseekApiKey),
     moonshotApiKey: String(stored.moonshotApiKey ?? DEFAULT_SETTINGS.moonshotApiKey),
-    kimiMembershipEnabled: Boolean(stored.kimiMembershipEnabled),
+    kimiMembershipEnabled: membership.enabled,
     syncToken: String(stored.syncToken ?? ""),
     demoMode: Boolean(stored.demoMode),
     refreshIntervalMinutes: normalizeRefreshInterval(stored.refreshIntervalMinutes),
@@ -64,6 +81,7 @@ export async function saveSettings(settings: ExtensionSettings): Promise<void> {
     deepseekApiKey: settings.deepseekApiKey,
     moonshotApiKey: settings.moonshotApiKey,
     kimiMembershipEnabled: settings.kimiMembershipEnabled,
+    kimiMembershipMigrated: true,
     syncToken: settings.syncToken,
     demoMode: settings.demoMode,
     refreshIntervalMinutes: normalizeRefreshInterval(settings.refreshIntervalMinutes),

@@ -35,7 +35,7 @@ export async function collectMoonshot(
   if (!input.apiKey.trim()) {
     return {
       card: withUpdatedAt(
-        notConfiguredCard("moonshot", "请在设置中填写 Kimi / Moonshot API Key"),
+        notConfiguredCard("moonshot", "填写开放平台 API Key，或在浏览器登录 kimi.com 查看网页会员用量"),
         now,
       ),
       history: input.history,

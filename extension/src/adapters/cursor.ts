@@ -1,10 +1,9 @@
 import {
+  buildCursorCard,
   errorCard,
-  formatShanghaiShortDate,
   hasCursorUsageNumbers,
-  makeCard,
   parseCursorUsage,
-  periodFromStartEnd,
+  summarizeDiagnosticFields,
   unavailableCard,
   withUpdatedAt,
   type ProviderCard,
@@ -68,60 +67,23 @@ export async function collectCursor(now: Date = new Date()): Promise<ProviderCar
       summaryRes.ok ? summaryRes.data : undefined,
       periodRes.ok ? periodRes.data : undefined,
     );
+    const diagnostics = [
+      ...(summaryRes.ok
+        ? summarizeDiagnosticFields(summaryRes.data, { prefix: "usage-summary" })
+        : []),
+      ...(periodRes.ok
+        ? summarizeDiagnosticFields(periodRes.data, { prefix: "period-usage" })
+        : []),
+    ];
 
-    if (!hasCursorUsageNumbers(usage)) {
+    if (!hasCursorUsageNumbers(usage) && diagnostics.length === 0) {
       return withUpdatedAt(
         unavailableCard("cursor", "已连接到 Cursor，但响应中没有可用的用量字段"),
         now,
       );
     }
 
-    const period =
-      usage.billingCycleStart && usage.billingCycleEnd
-        ? periodFromStartEnd(
-            usage.billingCycleStart,
-            usage.billingCycleEnd,
-            "subscription-cycle",
-            `${formatShanghaiShortDate(usage.billingCycleStart)} – ${formatShanghaiShortDate(usage.billingCycleEnd)}`,
-          )
-        : undefined;
-
-    const metrics = [];
-    if (usage.autoPercentUsed !== undefined) {
-      metrics.push({
-        id: "auto-pool",
-        label: "第一方模型",
-        kind: "progress" as const,
-        percent: usage.autoPercentUsed,
-      });
-    }
-    if (usage.apiPercentUsed !== undefined) {
-      metrics.push({
-        id: "api-pool",
-        label: "第三方模型",
-        kind: "progress" as const,
-        percent: usage.apiPercentUsed,
-      });
-    }
-    if (usage.onDemandUsed !== undefined) {
-      metrics.push({
-        id: "on-demand",
-        label: "按需计费",
-        kind: "currency" as const,
-        value: usage.onDemandUsed,
-        unit: usage.onDemandCurrency ?? "USD",
-      });
-    }
-
-    return withUpdatedAt(
-      makeCard("cursor", {
-        status: "ok",
-        title: usage.membershipType ? `Cursor ${usage.membershipType}` : "Cursor 订阅",
-        period,
-        metrics,
-      }),
-      now,
-    );
+    return buildCursorCard(usage, { diagnostics, now });
   } catch (error) {
     return withUpdatedAt(
       errorCard("cursor", error instanceof Error ? error.message : "读取 Cursor 订阅用量失败"),

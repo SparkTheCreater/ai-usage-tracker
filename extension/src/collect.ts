@@ -1,4 +1,5 @@
 import {
+  adjustMoonshotCardWithoutKey,
   generateDemoSnapshot,
   SNAPSHOT_VERSION,
   type UsageSnapshot,
@@ -22,7 +23,7 @@ export async function collectUsage(
   }
 
   const cache = await loadCache();
-  const [deepseek, moonshot, cursor, grok] = await Promise.all([
+  const [deepseek, moonshot, membership, cursor, grok] = await Promise.all([
     collectDeepSeek({
       apiKey: settings.deepseekApiKey,
       history: cache.deepseekHistory,
@@ -33,13 +34,20 @@ export async function collectUsage(
       history: cache.moonshotHistory,
       now,
     }),
+    settings.kimiMembershipEnabled
+      ? collectKimiMembership(now)
+      : Promise.resolve(undefined),
     collectCursor(now),
     collectGrokBot(now),
   ]);
 
-  const cards = [deepseek.card, moonshot.card];
-  if (settings.kimiMembershipEnabled) {
-    cards.push(await collectKimiMembership(now));
+  const moonshotCard = settings.moonshotApiKey.trim()
+    ? moonshot.card
+    : adjustMoonshotCardWithoutKey(moonshot.card, membership);
+
+  const cards = [deepseek.card, moonshotCard];
+  if (membership) {
+    cards.push(membership);
   }
   cards.push(cursor, grok);
 

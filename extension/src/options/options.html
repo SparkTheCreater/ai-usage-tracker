@@ -16,17 +16,17 @@
           DeepSeek API Key
           <input id="deepseekApiKey" type="password" autocomplete="off" placeholder="sk-..." />
         </label>
-        <p class="hint">用于读取官方余额。本月花费优先走已登录的 platform.deepseek.com 控制台；未登录时改用余额快照估算。</p>
+        <p class="hint">可选。不填也可以：只要在本浏览器登录 platform.deepseek.com，插件就会读取本月花费，并尝试同步控制台余额。填写 API Key 可更稳定地显示余额。</p>
 
         <label>
           Kimi / Moonshot API Key
           <input id="moonshotApiKey" type="password" autocomplete="off" placeholder="sk-..." />
         </label>
-        <p class="hint">普通 Key 可查余额；以 sk-admin- 开头的企业认证 Admin Key 才能拉取官方日账单。个人账号会改用余额快照估算本月花费。</p>
+        <p class="hint">可选。用于查看开放平台余额和花费。网页会员用量默认会在你登录 kimi.com 后自动检测，不必先填 Key。以 sk-admin- 开头的企业认证 Admin Key 才能拉取官方日账单。</p>
 
         <label class="row">
-          <input id="kimiMembershipEnabled" type="checkbox" />
-          显示 Kimi 网页会员（需已登录 kimi.com，非官方接口）
+          <input id="kimiMembershipEnabled" type="checkbox" checked />
+          自动检测 Kimi 网页会员（默认开启，需已登录 kimi.com，非官方接口）
         </label>
 
         <label class="row">

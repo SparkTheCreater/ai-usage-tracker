@@ -13,6 +13,7 @@ export function makeCard(
     unofficial: overrides.unofficial,
     message: overrides.message,
     updatedAt: overrides.updatedAt,
+    diagnostics: overrides.diagnostics,
   };
 }
 

@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { hasCursorUsageNumbers, parseCursorUsage } from "../../src/index.js";
+import {
+  CURSOR_INCLUDED_LABEL,
+  CURSOR_MISSING_USAGE_MESSAGE,
+  CURSOR_OTHERS_LABEL,
+  CURSOR_TOTAL_LABEL,
+  buildCursorCard,
+  buildCursorMetrics,
+  formatCursorPlanName,
+  hasCursorUsageNumbers,
+  parseCursorUsage,
+} from "../../src/index.js";
 
 describe("Cursor 订阅解析器", () => {
-  it("读取订阅周期、双池进度和按需费用（美分需换算）", () => {
+  it("读取顶层订阅周期、双池进度和按需费用（美分需换算）", () => {
     const usage = parseCursorUsage({
       membershipType: "pro_plus",
       billingCycleStart: "2026-11-15T00:00:00.000Z",
@@ -17,14 +27,110 @@ describe("Cursor 订阅解析器", () => {
     expect(usage.autoPercentUsed).toBeCloseTo(71.2);
     expect(usage.apiPercentUsed).toBe(23);
     expect(usage.onDemandUsed).toBeCloseTo(1.99);
-    expect(usage.onDemandCurrency).toBe("USD");
     expect(hasCursorUsageNumbers(usage)).toBe(true);
+  });
+
+  it("从 usage-summary 的 individualUsage.plan 读取双池百分比，0% 也必须保留", () => {
+    const usage = parseCursorUsage({
+      membershipType: "pro_plus",
+      billingCycleStart: "2026-11-05T16:00:00.000Z",
+      billingCycleEnd: "2026-12-05T16:00:00.000Z",
+      individualUsage: {
+        plan: {
+          autoPercentUsed: 0,
+          apiPercentUsed: 0,
+          totalPercentUsed: 0,
+          used: 0,
+          limit: 100,
+          remaining: 100,
+        },
+        onDemand: { usedCents: 0, currency: "USD" },
+      },
+    });
+    expect(usage.autoPercentUsed).toBe(0);
+    expect(usage.apiPercentUsed).toBe(0);
+    expect(usage.totalPercentUsed).toBe(0);
+    expect(usage.onDemandUsed).toBe(0);
+
+    const metrics = buildCursorMetrics(usage);
+    expect(metrics.map((item) => item.label)).toEqual([
+      CURSOR_INCLUDED_LABEL,
+      CURSOR_OTHERS_LABEL,
+      "On-Demand 按需计费",
+    ]);
+    expect(metrics[0]?.percent).toBe(0);
+    expect(metrics[1]?.percent).toBe(0);
+  });
+
+  it("从 get-current-period-usage 的 planUsage 读取双池百分比", () => {
+    const usage = parseCursorUsage(
+      { billingCycleStart: "2026-11-05T16:00:00.000Z", membershipType: "pro_plus" },
+      {
+        planUsage: {
+          autoPercentUsed: 12.5,
+          apiPercentUsed: 0,
+          totalPercentUsed: 12.5,
+          includedSpend: 5,
+          totalSpend: 5,
+          limit: 40,
+          remaining: 35,
+        },
+      },
+    );
+    expect(usage.billingCycleStart).toBeTruthy();
+    expect(usage.autoPercentUsed).toBeCloseTo(12.5);
+    expect(usage.apiPercentUsed).toBe(0);
+  });
+
+  it("百分比缺失时用 used/limit 或 totalPercentUsed 兜底，避免进度条空白", () => {
+    const byLimit = parseCursorUsage({
+      billingCycleStart: "2026-11-06T00:00:00.000Z",
+      billingCycleEnd: "2026-12-06T00:00:00.000Z",
+      individualUsage: { plan: { used: 20, limit: 80, remaining: 60 } },
+    });
+    expect(byLimit.autoPercentUsed).toBeCloseTo(25);
+    expect(buildCursorMetrics(byLimit).some((item) => item.id === "auto-pool")).toBe(true);
+
+    const byTotal = parseCursorUsage({
+      billingCycleStart: "2026-11-06T00:00:00.000Z",
+      billingCycleEnd: "2026-12-06T00:00:00.000Z",
+      planUsage: { totalPercentUsed: 40, totalSpend: 8, limit: 20 },
+    });
+    expect(byTotal.autoPercentUsed).toBeUndefined();
+    expect(byTotal.apiPercentUsed).toBeUndefined();
+    expect(byTotal.totalPercentUsed).toBe(40);
+    const metrics = buildCursorMetrics(byTotal);
+    expect(metrics).toHaveLength(1);
+    expect(metrics[0]?.id).toBe("total-pool");
+    expect(metrics[0]?.label).toBe(CURSOR_TOTAL_LABEL);
+    expect(metrics[0]?.percent).toBe(40);
+  });
+
+  it("只有周期没有用量字段时仍给出卡片，并提示展开诊断信息", () => {
+    const usage = parseCursorUsage({
+      membershipType: "pro_plus",
+      billingCycleStart: "2026-11-05T16:00:00.000Z",
+      billingCycleEnd: "2026-12-05T16:00:00.000Z",
+    });
+    expect(hasCursorUsageNumbers(usage)).toBe(true);
+    const card = buildCursorCard(usage, {
+      diagnostics: [{ path: "usage-summary.membershipType", value: "pro_plus" }],
+    });
+    expect(card.title).toBe("Cursor Pro+");
+    expect(card.metrics).toHaveLength(0);
+    expect(card.message).toBe(CURSOR_MISSING_USAGE_MESSAGE);
+    expect(card.diagnostics?.[0]?.path).toBe("usage-summary.membershipType");
+    expect(card.status).toBe("degraded");
   });
 
   it("会把 period usage 里的补充字段合并进来", () => {
     const usage = parseCursorUsage(
       { billingCycleStart: "2026-11-15T00:00:00.000Z" },
-      { billing_cycle_end: "2026-12-15T00:00:00.000Z", api_percent_used: 0.23, onDemand: { used: 0 } },
+      {
+        billing_cycle_end: "2026-12-15T00:00:00.000Z",
+        api_percent_used: 0.23,
+        onDemand: { used: 0 },
+      },
     );
     expect(usage.billingCycleEnd?.toISOString()).toBe("2026-12-15T00:00:00.000Z");
     expect(usage.apiPercentUsed).toBeCloseTo(23);
@@ -38,5 +144,15 @@ describe("Cursor 订阅解析器", () => {
     expect(usage.onDemandUsed).toBeUndefined();
     expect(usage.billingCycleStart).toBeUndefined();
     expect(hasCursorUsageNumbers(usage)).toBe(false);
+  });
+
+  it("格式化套餐名称，并不会把 plan 对象误当成套餐名", () => {
+    expect(formatCursorPlanName("pro_plus")).toBe("Cursor Pro+");
+    const usage = parseCursorUsage({
+      plan: { autoPercentUsed: 10, apiPercentUsed: 2 },
+      planName: "business",
+    });
+    expect(usage.membershipType).toBe("business");
+    expect(usage.autoPercentUsed).toBe(10);
   });
 });

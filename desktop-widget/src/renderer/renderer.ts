@@ -81,7 +81,21 @@ function renderCard(card: ProviderCard, demo: boolean): string {
     ${card.period ? `<p class="period">${escapeHtml(card.period.label)}</p>` : ""}
     ${card.message ? `<p class="message">${escapeHtml(card.message)}</p>` : ""}
     <div class="metrics">${card.metrics.map(renderMetric).join("")}</div>
+    ${renderDiagnostics(card)}
   </article>`;
+}
+
+function renderDiagnostics(card: ProviderCard): string {
+  if (!card.diagnostics || card.diagnostics.length === 0) {
+    return "";
+  }
+  const lines = card.diagnostics
+    .map((item) => `${escapeHtml(item.path)}: ${escapeHtml(String(item.value))}`)
+    .join("\n");
+  return `<details class="diagnostics">
+    <summary>诊断信息</summary>
+    <pre>${lines}</pre>
+  </details>`;
 }
 
 function renderSnapshot(snapshot: UsageSnapshot | null, demoHint = false): void {

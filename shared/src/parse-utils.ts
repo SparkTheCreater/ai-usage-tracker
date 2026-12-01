@@ -60,11 +60,23 @@ export function firstDefined(value: unknown, paths: string[]): unknown {
 }
 
 export function firstNumber(value: unknown, paths: string[]): number | undefined {
-  return asNumber(firstDefined(value, paths));
+  for (const path of paths) {
+    const found = asNumber(getPath(value, path));
+    if (found !== undefined) {
+      return found;
+    }
+  }
+  return undefined;
 }
 
 export function firstString(value: unknown, paths: string[]): string | undefined {
-  return asString(firstDefined(value, paths));
+  for (const path of paths) {
+    const found = asString(getPath(value, path));
+    if (found !== undefined) {
+      return found;
+    }
+  }
+  return undefined;
 }
 
 export function unwrapData(value: unknown): unknown {

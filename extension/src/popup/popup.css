@@ -146,3 +146,27 @@ button:disabled { opacity: 0.55; cursor: default; }
   text-align: center;
   color: var(--muted);
 }
+
+.diagnostics {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.diagnostics summary {
+  cursor: pointer;
+  user-select: none;
+}
+
+.diagnostics pre {
+  margin: 6px 0 0;
+  padding: 8px;
+  max-height: 140px;
+  overflow: auto;
+  background: rgba(0, 0, 0, 0.28);
+  border-radius: 8px;
+  font: 10px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: #d1d5db;
+}

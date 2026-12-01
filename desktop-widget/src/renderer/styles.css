@@ -142,3 +142,25 @@ button.active {
 }
 
 .empty { text-align: center; color: var(--muted); padding: 32px 12px; }
+
+.diagnostics {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  -webkit-app-region: no-drag;
+}
+
+.diagnostics summary { cursor: pointer; }
+
+.diagnostics pre {
+  margin: 6px 0 0;
+  padding: 8px;
+  max-height: 120px;
+  overflow: auto;
+  background: rgba(0, 0, 0, 0.28);
+  border-radius: 8px;
+  font: 10px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: #d1d5db;
+}

@@ -16,12 +16,20 @@ export function parseDeepSeekBalance(payload: unknown): DeepSeekBalanceInfo[] {
       : [];
 
   const results: DeepSeekBalanceInfo[] = [];
-  for (const item of asArray(listSource)) {
+  const items = asArray(listSource);
+  const fallback = items.length === 0 && isRecord(root) ? [root] : items;
+  for (const item of fallback) {
     if (!isRecord(item)) {
       continue;
     }
-    const totalBalance = firstNumber(item, ["total_balance", "totalBalance"]);
-    if (totalBalance === undefined) {
+    const totalBalance = firstNumber(item, [
+      "total_balance",
+      "totalBalance",
+      "balance",
+      "available_balance",
+      "availableBalance",
+    ]);
+    if (typeof totalBalance !== "number") {
       continue;
     }
     const currency = String(item.currency ?? item.Currency ?? "CNY");

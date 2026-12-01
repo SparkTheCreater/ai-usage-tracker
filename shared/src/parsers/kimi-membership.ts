@@ -5,6 +5,7 @@ export interface KimiMembershipStats {
   amountUsedPercent?: number;
   kimiCodeUsedPercent?: number;
   expireTime?: Date;
+  resetTime?: Date;
 }
 
 export function parseKimiMembership(payload: unknown): KimiMembershipStats {
@@ -28,13 +29,32 @@ export function parseKimiMembership(payload: unknown): KimiMembershipStats {
   const expireRaw =
     firstString(root, ["expire_time", "expireTime", "expired_at", "expiredAt"]) ??
     firstNumber(root, ["expire_time", "expireTime", "expired_at", "expiredAt"]);
+  const resetRaw =
+    firstString(root, [
+      "reset_time",
+      "resetTime",
+      "next_reset_time",
+      "nextResetTime",
+      "period_end",
+      "periodEnd",
+    ]) ??
+    firstNumber(root, [
+      "reset_time",
+      "resetTime",
+      "next_reset_time",
+      "nextResetTime",
+      "period_end",
+      "periodEnd",
+    ]);
 
   const expireTime = parseTimestamp(expireRaw) ?? undefined;
+  const resetTime = parseTimestamp(resetRaw) ?? undefined;
 
   if (
     amountRatio === undefined &&
     codeRatio === undefined &&
-    expireTime === undefined
+    expireTime === undefined &&
+    resetTime === undefined
   ) {
     throw new Error("Kimi 网页会员响应缺少可用字段");
   }
@@ -43,5 +63,6 @@ export function parseKimiMembership(payload: unknown): KimiMembershipStats {
     amountUsedPercent: toPercent(amountRatio),
     kimiCodeUsedPercent: toPercent(codeRatio),
     expireTime,
+    resetTime,
   };
 }

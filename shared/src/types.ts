@@ -63,6 +63,11 @@ export type MetricKind =
   | "datetime"
   | "text";
 
+export interface DiagnosticField {
+  path: string;
+  value: string | number | boolean | null;
+}
+
 export interface UsageMetric {
   id: string;
   label: string;
@@ -84,6 +89,7 @@ export interface ProviderCard {
   unofficial?: boolean;
   message?: string;
   updatedAt?: string;
+  diagnostics?: DiagnosticField[];
 }
 
 export interface UsageSnapshot {

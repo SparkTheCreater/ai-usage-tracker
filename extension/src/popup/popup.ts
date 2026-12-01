@@ -70,6 +70,19 @@ function renderMetric(metric: UsageMetric): string {
   </div>`;
 }
 
+function renderDiagnostics(card: ProviderCard): string {
+  if (!card.diagnostics || card.diagnostics.length === 0) {
+    return "";
+  }
+  const lines = card.diagnostics
+    .map((item) => `${escapeHtml(item.path)}: ${escapeHtml(String(item.value))}`)
+    .join("\n");
+  return `<details class="diagnostics">
+    <summary>诊断信息</summary>
+    <pre>${lines}</pre>
+  </details>`;
+}
+
 function renderCard(card: ProviderCard, demo: boolean): string {
   const badges = [
     `<span class="badge ${escapeHtml(card.status)}">${STATUS_LABEL[card.status] ?? card.status}</span>`,
@@ -85,13 +98,14 @@ function renderCard(card: ProviderCard, demo: boolean): string {
     ${card.period ? `<p class="period">${escapeHtml(card.period.label)}</p>` : ""}
     ${card.message ? `<p class="message">${escapeHtml(card.message)}</p>` : ""}
     <div class="metrics">${card.metrics.map(renderMetric).join("")}</div>
+    ${renderDiagnostics(card)}
   </article>`;
 }
 
 function renderSnapshot(payload: SnapshotPayload): void {
   const snapshot = payload.snapshot;
   if (!snapshot || snapshot.cards.length === 0) {
-    cardsEl.innerHTML = '<p class="empty">还没有用量数据。请先打开设置填写 API Key，或开启演示模式预览效果。</p>';
+    cardsEl.innerHTML = '<p class="empty">还没有用量数据。可先在浏览器登录 platform.deepseek.com、kimi.com 或 cursor.com，也可填写 API Key，或开启演示模式预览效果。</p>';
   } else {
     const demo = Boolean(snapshot.demo || payload.demoMode);
     cardsEl.innerHTML = snapshot.cards.map((card) => renderCard(card, demo)).join("");

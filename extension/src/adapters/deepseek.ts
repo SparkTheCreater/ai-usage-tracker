@@ -2,18 +2,18 @@ import {
   createCalendarMonthPeriod,
   errorCard,
   estimatePeriodSpend,
-  makeCard,
-  notConfiguredCard,
   parseDeepSeekBalance,
   parseDeepSeekCost,
   pickPreferredBalance,
+  presentDeepSeekUsage,
   toShanghaiDateString,
   upsertDailySnapshot,
   withUpdatedAt,
   type BalanceSnapshot,
+  type DeepSeekBalanceInfo,
   type ProviderCard,
 } from "@ai-usage-tracker/shared";
-import { bearerHeaders, fetchJson, statusMessage } from "../http.js";
+import { bearerHeaders, fetchJson } from "../http.js";
 import { loadDeepseekUserToken } from "../storage.js";
 
 export interface DeepSeekCollectInput {
@@ -27,135 +27,113 @@ export interface DeepSeekCollectResult {
   history: BalanceSnapshot[];
 }
 
+const CONSOLE_BALANCE_URLS = [
+  "https://platform.deepseek.com/api/v0/users/balance",
+  "https://platform.deepseek.com/api/v0/user/balance",
+  "https://platform.deepseek.com/api/v0/billing/balance",
+];
+
+function parseAnyBalance(payload: unknown): DeepSeekBalanceInfo | undefined {
+  return pickPreferredBalance(parseDeepSeekBalance(payload));
+}
+
+async function fetchConsoleBalance(userToken: string): Promise<DeepSeekBalanceInfo | undefined> {
+  for (const url of CONSOLE_BALANCE_URLS) {
+    try {
+      const response = await fetchJson(url, { headers: bearerHeaders(userToken) });
+      if (!response.ok) {
+        continue;
+      }
+      const parsed = parseAnyBalance(response.data);
+      if (parsed) {
+        return parsed;
+      }
+    } catch {
+      // 继续尝试下一个控制台余额接口
+    }
+  }
+  return undefined;
+}
+
 export async function collectDeepSeek(
   input: DeepSeekCollectInput,
 ): Promise<DeepSeekCollectResult> {
   const now = input.now ?? new Date();
   const period = createCalendarMonthPeriod(now);
+  const apiKey = input.apiKey.trim();
+  const userToken = await loadDeepseekUserToken();
+  let history = input.history;
 
-  if (!input.apiKey.trim()) {
+  if (!apiKey && !userToken) {
     return {
       card: withUpdatedAt(
-        notConfiguredCard("deepseek", "请在设置中填写 DeepSeek API Key"),
+        presentDeepSeekUsage({
+          hasApiKey: false,
+          hasUserToken: false,
+          period,
+          now,
+        }),
         now,
       ),
-      history: input.history,
+      history,
     };
   }
 
   try {
-    const balanceRes = await fetchJson("https://api.deepseek.com/user/balance", {
-      headers: bearerHeaders(input.apiKey),
-    });
-    if (!balanceRes.ok) {
-      return {
-        card: withUpdatedAt(
-          errorCard(
-            "deepseek",
-            statusMessage(balanceRes.status, "读取 DeepSeek 余额失败"),
-            { period },
-          ),
-          now,
-        ),
-        history: input.history,
-      };
-    }
-
-    const infos = parseDeepSeekBalance(balanceRes.data);
-    const preferred = pickPreferredBalance(infos);
-    if (!preferred) {
-      return {
-        card: withUpdatedAt(
-          errorCard("deepseek", "余额响应中没有可用的 balance_infos", { period }),
-          now,
-        ),
-        history: input.history,
-      };
-    }
-
-    const history = upsertDailySnapshot(
-      input.history,
-      toShanghaiDateString(now),
-      preferred.totalBalance,
-    );
-
-    let spendValue: number | undefined;
-    let estimated = false;
-    let spendNote: string | undefined;
-    let status: ProviderCard["status"] = "ok";
-    let message: string | undefined;
-
-    const userToken = await loadDeepseekUserToken();
-    const start = Math.floor(new Date(period.start).getTime() / 1000);
-    const end = Math.floor(new Date(period.end).getTime() / 1000);
-
-    if (userToken) {
-      const costUrl = `https://platform.deepseek.com/api/v0/usage/by_api_key/cost?start=${start}&end=${end}&tz=28800`;
-      const costRes = await fetchJson(costUrl, {
-        headers: bearerHeaders(userToken),
+    let officialBalance: DeepSeekBalanceInfo | undefined;
+    if (apiKey) {
+      const balanceRes = await fetchJson("https://api.deepseek.com/user/balance", {
+        headers: bearerHeaders(apiKey),
       });
-      if (costRes.ok) {
-        spendValue = parseDeepSeekCost(costRes.data);
-        if (spendValue === undefined) {
-          status = "degraded";
-          message = "已取得控制台响应，但未能解析本月花费";
-        }
-      } else {
-        message = "控制台花费接口读取失败，已改用余额快照估算";
+      if (balanceRes.ok) {
+        officialBalance = parseAnyBalance(balanceRes.data);
       }
-    } else {
-      message = "未登录控制台（platform.deepseek.com），已改用余额快照估算";
     }
 
-    if (spendValue === undefined) {
-      const estimate = estimatePeriodSpend(
-        history,
-        toShanghaiDateString(new Date(period.start)),
-        toShanghaiDateString(new Date(period.end)),
-      );
-      estimated = true;
-      status = estimate.amount === null ? "degraded" : "estimated";
-      spendValue = estimate.amount ?? undefined;
-      spendNote = estimate.warning;
-      if (!message) {
-        message = estimate.warning;
-      } else if (estimate.warning) {
-        message = `${message}。${estimate.warning}`;
+    let consoleBalance: DeepSeekBalanceInfo | undefined;
+    let consoleCost: number | undefined;
+    let costFromConsole = false;
+    if (userToken) {
+      const start = Math.floor(new Date(period.start).getTime() / 1000);
+      const end = Math.floor(new Date(period.end).getTime() / 1000);
+      const costUrl = `https://platform.deepseek.com/api/v0/usage/by_api_key/cost?start=${start}&end=${end}&tz=28800`;
+      try {
+        const costRes = await fetchJson(costUrl, { headers: bearerHeaders(userToken) });
+        if (costRes.ok) {
+          consoleCost = parseDeepSeekCost(costRes.data);
+          costFromConsole = consoleCost !== undefined;
+        }
+      } catch {
+        // 控制台花费失败时再走估算
       }
+      consoleBalance = await fetchConsoleBalance(userToken);
     }
+
+    const balance = officialBalance ?? consoleBalance;
+    if (balance) {
+      history = upsertDailySnapshot(history, toShanghaiDateString(now), balance.totalBalance);
+    }
+
+    const estimate =
+      !costFromConsole && balance
+        ? estimatePeriodSpend(
+            history,
+            toShanghaiDateString(new Date(period.start)),
+            toShanghaiDateString(new Date(period.end)),
+          )
+        : undefined;
 
     return {
-      card: withUpdatedAt(
-        makeCard("deepseek", {
-          status,
-          period,
-          message,
-          metrics: [
-            {
-              id: "balance",
-              label: "余额",
-              kind: "balance",
-              value: preferred.totalBalance,
-              unit: preferred.currency,
-              note:
-                preferred.grantedBalance || preferred.toppedUpBalance
-                  ? `赠送 ${preferred.grantedBalance} / 充值 ${preferred.toppedUpBalance}`
-                  : undefined,
-            },
-            {
-              id: "spend",
-              label: "本月花费",
-              kind: "spend",
-              value: spendValue,
-              unit: preferred.currency,
-              estimated,
-              note: spendNote,
-              text: spendValue === undefined ? "暂无数据" : undefined,
-            },
-          ],
-        }),
+      card: presentDeepSeekUsage({
+        hasApiKey: Boolean(apiKey),
+        hasUserToken: Boolean(userToken),
+        balance,
+        cost: consoleCost,
+        costFromConsole,
+        estimate,
+        period,
         now,
-      ),
+      }),
       history,
     };
   } catch (error) {
@@ -166,7 +144,8 @@ export async function collectDeepSeek(
         }),
         now,
       ),
-      history: input.history,
+      history,
     };
   }
 }
+

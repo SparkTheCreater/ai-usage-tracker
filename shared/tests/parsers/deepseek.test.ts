@@ -33,6 +33,18 @@ describe("DeepSeek 解析器", () => {
     });
   });
 
+  it("也能解析没有 balance_infos 的控制台余额对象", () => {
+    const infos = parseDeepSeekBalance({
+      data: { currency: "CNY", total_balance: "19.80", granted_balance: "0", topped_up_balance: "19.80" },
+    });
+    expect(pickPreferredBalance(infos)).toEqual({
+      currency: "CNY",
+      totalBalance: 19.8,
+      grantedBalance: 0,
+      toppedUpBalance: 19.8,
+    });
+  });
+
   it("支持包在 data 里的响应，缺失字段时不编造余额", () => {
     expect(parseDeepSeekBalance({ data: { balance_infos: [] } })).toEqual([]);
     expect(parseDeepSeekBalance({ hello: true })).toEqual([]);

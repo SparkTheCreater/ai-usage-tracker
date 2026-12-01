@@ -1,6 +1,7 @@
 import {
   errorCard,
   formatShanghaiDate,
+  formatShanghaiDateTime,
   makeCard,
   parseKimiMembership,
   periodFromStartEnd,
@@ -43,8 +44,17 @@ export async function collectKimiMembership(now: Date = new Date()): Promise<Pro
 
     const stats = parseKimiMembership(response.data);
     const expire = stats.expireTime;
-    const period = expire
-      ? periodFromStartEnd(now, expire, "subscription-cycle", `到期 ${formatShanghaiDate(expire)}`)
+    const reset = stats.resetTime;
+    const periodAnchor = expire ?? reset;
+    const period = periodAnchor
+      ? periodFromStartEnd(
+          now,
+          periodAnchor,
+          "subscription-cycle",
+          expire
+            ? `到期 ${formatShanghaiDate(expire)}`
+            : `重置 ${formatShanghaiDateTime(periodAnchor)}`,
+        )
       : undefined;
 
     const metrics = [];
@@ -62,6 +72,14 @@ export async function collectKimiMembership(now: Date = new Date()): Promise<Pro
         label: "Kimi Code",
         kind: "progress" as const,
         percent: stats.kimiCodeUsedPercent,
+      });
+    }
+    if (stats.resetTime) {
+      metrics.push({
+        id: "reset",
+        label: "重置时间",
+        kind: "datetime" as const,
+        text: formatShanghaiDateTime(stats.resetTime),
       });
     }
     if (expire) {

@@ -93,9 +93,9 @@ export function generateDemoSnapshot(now: Date = new Date()): UsageSnapshot {
           label: `${formatShanghaiShortDate(cursorStart)} – ${formatShanghaiShortDate(cursorEnd)}`,
         },
         metrics: [
-          { id: "auto-pool", label: "第一方模型", kind: "progress", percent: 71 },
-          { id: "api-pool", label: "第三方模型", kind: "progress", percent: 23 },
-          { id: "on-demand", label: "按需计费", kind: "currency", value: 0, unit: "USD" },
+          { id: "auto-pool", label: "Included（Cursor）", kind: "progress", percent: 71 },
+          { id: "api-pool", label: "Others（第三方）", kind: "progress", percent: 23 },
+          { id: "on-demand", label: "On-Demand 按需计费", kind: "currency", value: 0, unit: "USD" },
         ],
         updatedAt: now.toISOString(),
       }),
