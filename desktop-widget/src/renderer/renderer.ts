@@ -1,8 +1,6 @@
-import {
-  formatCompactDateTime,
-  renderCompactSheetHtml,
-} from "@ai-usage-tracker/shared";
+import { renderCompactSheetHtml } from "@ai-usage-tracker/shared";
 import type { WidgetApi, WidgetState } from "../preload.js";
+import { renderWidgetState } from "./render-state.js";
 
 declare global {
   interface Window {
@@ -19,17 +17,10 @@ const pinDesktopBtn = document.getElementById("pin-desktop") as HTMLButtonElemen
 const hideBtn = document.getElementById("hide") as HTMLButtonElement;
 
 function renderState(state: WidgetState): void {
-  cardsEl.innerHTML = renderCompactSheetHtml(state.snapshot?.cards ?? []);
-  updatedEl.textContent = state.snapshot?.generatedAt
-    ? formatCompactDateTime(new Date(state.snapshot.generatedAt))
-    : "";
-  const synced = Boolean(state.snapshot);
-  syncEl.classList.toggle("ok", synced);
-  syncEl.title = synced ? "已同步" : "未同步";
-  syncEl.setAttribute("aria-label", synced ? "已同步" : "未同步");
-  opacityEl.value = String(Math.round(state.config.opacity * 100));
-  pinTopBtn.classList.toggle("active", state.config.alwaysOnTop);
-  pinDesktopBtn.classList.toggle("active", state.config.pinToDesktop);
+  renderWidgetState(
+    { cardsEl, updatedEl, syncEl, opacityEl, pinTopBtn, pinDesktopBtn },
+    state,
+  );
 }
 
 opacityEl.addEventListener("input", () => {
