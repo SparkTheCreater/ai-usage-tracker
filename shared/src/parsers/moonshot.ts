@@ -276,30 +276,40 @@ export function parseKimiConsoleRefresh(payload: unknown): { token?: string; ref
   };
 }
 
-export function parseKimiConsoleUserInfo(payload: unknown): { organizationIds: string[] } {
-  const root = unwrapKimiConsoleData(payload);
-  const orgs = asArray(
+function organizationList(root: unknown): unknown[] {
+  return asArray(
     isRecord(root)
       ? (root.organizations ?? root.organization_list ?? root.orgs ?? root.organization)
       : undefined,
   );
+}
+
+function organizationIdFromEntry(org: unknown): string | undefined {
+  if (typeof org === "string" && org.trim()) {
+    return org.trim();
+  }
+  if (!isRecord(org)) {
+    return undefined;
+  }
+  return firstString(org, ["organization.id", "organization_id", "org_id", "oid", "id"]);
+}
+
+function currentOrganizationId(root: unknown): string | undefined {
+  return isRecord(root)
+    ? firstString(root, ["currentOrganizationId", "current_organization_id", "oid"])
+    : undefined;
+}
+
+export function parseKimiConsoleUserInfo(payload: unknown): { organizationIds: string[] } {
+  const root = unwrapKimiConsoleData(payload);
   const organizationIds: string[] = [];
-  for (const org of orgs) {
-    if (typeof org === "string" && org.trim()) {
-      organizationIds.push(org.trim());
-      continue;
-    }
-    if (!isRecord(org)) {
-      continue;
-    }
-    const id = firstString(org, ["organization.id", "organization_id", "org_id", "oid", "id"]);
+  for (const org of organizationList(root)) {
+    const id = organizationIdFromEntry(org);
     if (id) {
       organizationIds.push(id);
     }
   }
-  const current = isRecord(root)
-    ? firstString(root, ["currentOrganizationId", "current_organization_id", "oid"])
-    : undefined;
+  const current = currentOrganizationId(root);
   if (current && !organizationIds.includes(current)) {
     organizationIds.unshift(current);
   }
