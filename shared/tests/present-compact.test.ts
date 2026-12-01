@@ -4,6 +4,7 @@ import {
   compactProviderTitle,
   compactStatusText,
   createCalendarMonthPeriod,
+  formatCompactDate,
   formatCompactDateTime,
   formatCompactPeriod,
   makeCard,
@@ -34,6 +35,8 @@ describe("精简展示", () => {
       }),
     ).toBe("12/4 13:53");
     expect(formatCompactDateTime(new Date("2026-12-01T07:38:00.000Z"))).toBe("12/1 15:38");
+    expect(formatCompactDate(new Date("2026-12-01T07:38:00.000Z"))).toBe("12/1");
+    expect(formatCompactDate(new Date("2026-11-30T16:00:00.000Z"))).toBe("12/1");
   });
 
   it("精简服务名与进度条标签，去掉解释性文字", () => {

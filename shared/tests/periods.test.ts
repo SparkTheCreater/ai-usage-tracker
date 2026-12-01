@@ -4,6 +4,7 @@ import {
   createCalendarMonthPeriod,
   formatShanghaiDate,
   formatShanghaiDateTime,
+  formatShanghaiShortDate,
   getShanghaiCalendarMonth,
   getShanghaiDateTime,
   parseTimestamp,
@@ -85,6 +86,8 @@ describe("Asia/Shanghai 周期计算", () => {
     expect(toShanghaiDateString(date)).toBe("2026-12-01");
     expect(formatShanghaiDate(date)).toBe("2026年12月1日");
     expect(formatShanghaiDateTime(date)).toBe("2026年12月1日 09:05");
+    expect(formatShanghaiShortDate(date)).toBe("12月1日");
+    expect(formatShanghaiShortDate(new Date("2026-12-01T16:00:00.000Z"))).toBe("12月2日");
   });
 
   it("解析秒级、毫秒级时间戳和 ISO 字符串", () => {

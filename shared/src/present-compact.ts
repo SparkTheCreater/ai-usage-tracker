@@ -1,6 +1,6 @@
 import { makeCard } from "./cards.js";
 import { formatCurrency, formatPercent } from "./format.js";
-import { getShanghaiDateTime } from "./periods.js";
+import { formatShanghaiMonthDay, getShanghaiDateTime } from "./periods.js";
 import { PROVIDER_ORDER, type BillingPeriod, type ProviderCard, type ProviderId, type UsageMetric } from "./types.js";
 
 /** 插件弹窗固定尺寸：刚好容纳顶部工具栏与四家紧凑模块，无纵向滚动。 */
@@ -12,8 +12,7 @@ export const WIDGET_WINDOW_WIDTH_PX = 356;
 export const WIDGET_WINDOW_HEIGHT_PX = 357;
 
 export function formatCompactDate(date: Date): string {
-  const { month, day } = getShanghaiDateTime(date);
-  return `${month}/${day}`;
+  return formatShanghaiMonthDay(date, "/");
 }
 
 export function formatCompactDateTime(date: Date): string {

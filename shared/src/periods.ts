@@ -88,9 +88,13 @@ export function formatShanghaiDateTime(date: Date): string {
   return `${year}年${month}月${day}日 ${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
-export function formatShanghaiShortDate(date: Date): string {
+export function formatShanghaiMonthDay(date: Date, separator: string, daySuffix = ""): string {
   const { month, day } = getShanghaiDateTime(date);
-  return `${month}月${day}日`;
+  return `${month}${separator}${day}${daySuffix}`;
+}
+
+export function formatShanghaiShortDate(date: Date): string {
+  return formatShanghaiMonthDay(date, "月", "日");
 }
 
 export interface CalendarMonthRange {
