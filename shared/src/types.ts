@@ -6,6 +6,7 @@ export const SYNC_HOST = "127.0.0.1";
 export const SYNC_PORT = 47891;
 export const SYNC_PATH = "/api/usage";
 export const SYNC_HEALTH_PATH = "/api/health";
+export const SYNC_PAIRING_PATH = "/api/pairing";
 export const SYNC_TOKEN_HEADER = "X-Sync-Token";
 export const SNAPSHOT_VERSION = 1 as const;
 

@@ -4,6 +4,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   generateDemoSnapshot,
+  SYNC_HEALTH_PATH,
+  SYNC_PAIRING_PATH,
+  SYNC_PATH,
   SYNC_TOKEN_HEADER,
   type UsageSnapshot,
 } from "@ai-usage-tracker/shared";
@@ -40,12 +43,30 @@ async function withServer(
 }
 
 describe("本机同步服务", () => {
-  it("只绑定回环地址，健康检查无需 Token", async () => {
-    await withServer(async ({ url }) => {
+  it("只绑定回环地址，健康检查无需 Token，且响应不含 Token", async () => {
+    await withServer(async ({ url, token }) => {
       expect(url.startsWith("http://127.0.0.1:")).toBe(true);
-      const response = await fetch(`${url}/api/health`);
+      const response = await fetch(`${url}${SYNC_HEALTH_PATH}`);
       expect(response.ok).toBe(true);
-      expect(await response.json()).toEqual({ ok: true });
+      const text = await response.text();
+      expect(JSON.parse(text)).toEqual({ ok: true });
+      expect(text.includes(token)).toBe(false);
+    });
+  });
+
+  it("配对接口无需 Token 即可返回同步 Token，用量接口仍需鉴权", async () => {
+    await withServer(async ({ url, token }) => {
+      const pairing = await fetch(`${url}${SYNC_PAIRING_PATH}`);
+      expect(pairing.ok).toBe(true);
+      const body = (await pairing.json()) as { ok: boolean; token: string };
+      expect(body.ok).toBe(true);
+      expect(body.token).toHaveLength(token.length);
+      expect(body.token === token).toBe(true);
+
+      const usageGet = await fetch(`${url}${SYNC_PATH}`);
+      expect(usageGet.status).toBe(401);
+      const usageText = await usageGet.text();
+      expect(usageText.includes(token)).toBe(false);
     });
   });
 
@@ -111,10 +132,12 @@ describe("本机同步服务", () => {
 
   it("响应 CORS 预检，方便浏览器插件跨源推送", async () => {
     await withServer(async ({ url }) => {
-      const response = await fetch(`${url}/api/usage`, { method: "OPTIONS" });
-      expect(response.status).toBe(204);
-      expect(response.headers.get("access-control-allow-origin")).toBe("*");
-      expect(response.headers.get("access-control-allow-headers")).toContain("X-Sync-Token");
+      for (const path of [SYNC_PATH, SYNC_PAIRING_PATH, SYNC_HEALTH_PATH]) {
+        const response = await fetch(`${url}${path}`, { method: "OPTIONS" });
+        expect(response.status).toBe(204);
+        expect(response.headers.get("access-control-allow-origin")).toBe("*");
+        expect(response.headers.get("access-control-allow-headers")).toContain("X-Sync-Token");
+      }
     });
   });
 });

@@ -1,4 +1,5 @@
 import { loadSettings, normalizeRefreshInterval, saveSettings } from "../storage.js";
+import { fetchWidgetPairingToken } from "../sync.js";
 
 const form = document.getElementById("form") as HTMLFormElement;
 const statusEl = document.getElementById("status") as HTMLElement;
@@ -17,6 +18,15 @@ async function hydrate(): Promise<void> {
   demoMode.checked = settings.demoMode;
   syncToken.value = settings.syncToken;
   refreshIntervalMinutes.value = String(settings.refreshIntervalMinutes);
+
+  if (!settings.syncToken.trim()) {
+    const pairing = await fetchWidgetPairingToken();
+    if (pairing.ok && pairing.token) {
+      syncToken.value = pairing.token;
+      await saveSettings({ ...settings, syncToken: pairing.token });
+      statusEl.textContent = "已自动从本机小组件获取同步 Token";
+    }
+  }
 }
 
 form.addEventListener("submit", (event) => {

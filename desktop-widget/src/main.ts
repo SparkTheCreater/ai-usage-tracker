@@ -10,7 +10,14 @@ import {
   nativeImage,
   type NativeImage,
 } from "electron";
-import { createWidgetStore, clampOpacity, type WidgetConfig, type WidgetStore } from "./persist.js";
+import {
+  createWidgetStore,
+  clampOpacity,
+  migrateLegacyUserData,
+  LEGACY_ELECTRON_USER_DATA_NAME,
+  type WidgetConfig,
+  type WidgetStore,
+} from "./persist.js";
 import { createSyncServer, type SyncServer } from "./sync-server.js";
 import {
   WIDGET_WINDOW_HEIGHT_PX,
@@ -210,9 +217,22 @@ function registerIpc(): void {
 }
 
 let isQuitting = false;
+const APP_NAME = "ai-usage-tracker";
+const APP_USER_MODEL_ID = "com.ai-usage-tracker.widget";
+
+function applyAppIdentity(): void {
+  app.setName(APP_NAME);
+  if (process.platform === "win32") {
+    app.setAppUserModelId(APP_USER_MODEL_ID);
+  }
+}
+
+applyAppIdentity();
 
 async function start(): Promise<void> {
-  store = createWidgetStore(app.getPath("userData"));
+  const userDataDir = app.getPath("userData");
+  await migrateLegacyUserData(userDataDir, join(app.getPath("appData"), LEGACY_ELECTRON_USER_DATA_NAME));
+  store = createWidgetStore(userDataDir);
   config = await store.loadConfig();
   snapshot = await store.loadSnapshot();
   registerIpc();

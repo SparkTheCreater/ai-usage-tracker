@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { access, copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
   sanitizeUsageSnapshot,
@@ -52,6 +52,56 @@ async function writeJsonAtomic(path: string, value: unknown): Promise<void> {
   await rename(tempPath, path);
 }
 
+export const WIDGET_CONFIG_FILE = "config.json";
+export const WIDGET_SNAPSHOT_FILE = "usage-snapshot.json";
+export const LEGACY_ELECTRON_USER_DATA_NAME = "Electron";
+
+async function pathExists(path: string): Promise<boolean> {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export interface MigrateLegacyUserDataResult {
+  migrated: boolean;
+  copied: string[];
+}
+
+/**
+ * 将 unpackaged Electron 默认目录（.../Electron）中的配置迁移到新的 userData。
+ * 仅在新目录尚无 config.json、且旧目录存在 config.json 时复制；不删除旧文件。
+ */
+export async function migrateLegacyUserData(
+  userDataDir: string,
+  legacyUserDataDir: string,
+): Promise<MigrateLegacyUserDataResult> {
+  if (!userDataDir || !legacyUserDataDir || userDataDir === legacyUserDataDir) {
+    return { migrated: false, copied: [] };
+  }
+
+  const destConfig = join(userDataDir, WIDGET_CONFIG_FILE);
+  const sourceConfig = join(legacyUserDataDir, WIDGET_CONFIG_FILE);
+  if (await pathExists(destConfig) || !(await pathExists(sourceConfig))) {
+    return { migrated: false, copied: [] };
+  }
+
+  await mkdir(userDataDir, { recursive: true });
+  const copied: string[] = [];
+  for (const name of [WIDGET_CONFIG_FILE, WIDGET_SNAPSHOT_FILE] as const) {
+    const from = join(legacyUserDataDir, name);
+    const to = join(userDataDir, name);
+    if (!(await pathExists(from)) || (await pathExists(to))) {
+      continue;
+    }
+    await copyFile(from, to);
+    copied.push(name);
+  }
+  return { migrated: copied.length > 0, copied };
+}
+
 export function normalizeConfig(raw: unknown, fallbackToken?: string): WidgetConfig {
   const source = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const token =
@@ -80,8 +130,8 @@ export function normalizeConfig(raw: unknown, fallbackToken?: string): WidgetCon
 }
 
 export function createWidgetStore(userDataDir: string) {
-  const configPath = join(userDataDir, "config.json");
-  const snapshotPath = join(userDataDir, "usage-snapshot.json");
+  const configPath = join(userDataDir, WIDGET_CONFIG_FILE);
+  const snapshotPath = join(userDataDir, WIDGET_SNAPSHOT_FILE);
 
   return {
     configPath,

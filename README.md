@@ -39,7 +39,7 @@ npm test
 npm start -w @ai-usage-tracker/desktop-widget
 ```
 
-小组件启动后会监听 `127.0.0.1:47891`，并在系统托盘显示图标。在托盘菜单中选择「复制同步 Token」。
+小组件启动后会监听 `127.0.0.1:47891`，并在系统托盘显示图标。同一台电脑上的浏览器插件会自动完成配对，一般不必再手动粘贴 Token。托盘菜单里的「复制同步 Token」以及插件设置中的 Token 字段，仅作为手动备选。
 
 关闭窗口只会隐藏到托盘，不会退出。需要退出时请用托盘菜单里的「退出」。
 
@@ -47,7 +47,7 @@ npm start -w @ai-usage-tracker/desktop-widget
 
 1. 打开 Chrome / Edge 的扩展程序页面，开启「开发者模式」。
 2. 选择「加载已解压的扩展程序」，目录选 `extension/dist`。
-3. 点击工具栏图标进入「设置」，把刚才复制的同步 Token 粘贴进去。
+3. 点击工具栏图标进入「设置」。只要本机小组件已在运行，同步 Token 会自动获取并填入；通常不必手动粘贴。若自动配对失败，仍可从托盘菜单复制后粘贴到该字段。
 4. DeepSeek 和 Kimi 开放平台不必先填 API Key：在本浏览器登录 platform.deepseek.com，或 platform.kimi.com / platform.moonshot.cn 即可读取。也可按需填写对应 API Key 以更稳定地显示余额。
 5. 若只想先看效果，打开「演示模式」即可生成贴近真实数据的模拟快照，并同步到桌面小组件。
 
@@ -73,7 +73,7 @@ npm start -w @ai-usage-tracker/desktop-widget
 
 - API Key 和同步 Token 只保存在本机的 `chrome.storage.local`，不会写入 `sync` 存储，也不会保存账号密码。
 - 插件推送给小组件的 JSON 只包含归一化后的用量卡片；服务端还会再次剥离疑似密钥字段并校验结构。
-- 同步服务只绑定 `127.0.0.1`，请求必须携带 `X-Sync-Token`。
+- 同步服务只绑定 `127.0.0.1`。读取和推送用量仍须携带 `X-Sync-Token`；同一台电脑上的插件可在小组件运行时自动配对获取该 Token。健康检查接口不会返回 Token。
 - 请不要把真实 API Key、Cookie 或 `.env` 提交到 Git 仓库。
 
 ## 常用命令
@@ -96,7 +96,7 @@ npm start -w @ai-usage-tracker/desktop-widget
 ## 常见问题
 
 **桌面小组件一直显示「等待插件同步」**  
-先确认小组件正在运行，再检查插件设置里的 Token 是否和托盘菜单复制的完全一致。
+先确认小组件正在运行。同一台电脑上的插件会自动配对并推送用量；若自动配对失败，再在设置中手动粘贴托盘菜单「复制同步 Token」得到的 Token。
 
 **DeepSeek 已登录但提示未能读取余额或花费**  
 先在安装了本插件的浏览器中打开并刷新 [platform.deepseek.com](https://platform.deepseek.com)，必要时再打开一次用量页后刷新插件。可展开卡片底部的诊断信息查看接口状态码（不会包含登录 token）。

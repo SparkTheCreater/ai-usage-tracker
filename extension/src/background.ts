@@ -7,9 +7,10 @@ import {
   saveCache,
   saveDeepseekUserToken,
   saveKimiConsoleSession,
+  saveSettings,
   type ExtensionSettings,
 } from "./storage.js";
-import { pushSnapshotToWidget } from "./sync.js";
+import { pushSnapshotWithAutoPair } from "./sync.js";
 
 const ALARM_NAME = "ai-usage-refresh";
 
@@ -40,7 +41,10 @@ async function scheduleAlarm(intervalMinutes?: number): Promise<void> {
 async function refreshAndStore(): Promise<UsageSnapshot> {
   const settings = await loadSettings();
   const snapshot = await collectUsage(new Date(), settings);
-  const sync = await pushSnapshotToWidget(snapshot, settings.syncToken);
+  const sync = await pushSnapshotWithAutoPair(snapshot, settings.syncToken, async (token) => {
+    const latest = await loadSettings();
+    await saveSettings({ ...latest, syncToken: token });
+  });
   await saveCache({
     lastSnapshot: snapshot,
     lastSyncAt: new Date().toISOString(),

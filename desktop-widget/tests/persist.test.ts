@@ -1,9 +1,16 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { generateDemoSnapshot } from "@ai-usage-tracker/shared";
-import { clampOpacity, createWidgetStore, normalizeConfig } from "../src/persist.js";
+import {
+  clampOpacity,
+  createWidgetStore,
+  migrateLegacyUserData,
+  normalizeConfig,
+  WIDGET_CONFIG_FILE,
+  WIDGET_SNAPSHOT_FILE,
+} from "../src/persist.js";
 
 describe("本地持久化", () => {
   it("首次加载会生成并写入同步 Token", async () => {
@@ -51,3 +58,60 @@ describe("本地持久化", () => {
     expect(config.syncToken).toBe("abc");
   });
 });
+
+describe("旧版 Electron userData 迁移", () => {
+  it("新目录没有 config 且旧目录有时，会复制配置和快照且保留原文件", async () => {
+    const root = await mkdtemp(join(tmpdir(), "ai-usage-migrate-"));
+    const legacyDir = join(root, "Electron");
+    const userDataDir = join(root, "ai-usage-tracker");
+    const token = "d".repeat(64);
+    await mkdir(legacyDir, { recursive: true });
+    await writeFile(
+      join(legacyDir, WIDGET_CONFIG_FILE),
+      `${JSON.stringify({ syncToken: token, opacity: 0.9, alwaysOnTop: true, pinToDesktop: false }, null, 2)}\n`,
+      "utf8",
+    );
+    const snapshot = generateDemoSnapshot(new Date("2026-12-01T08:00:00.000Z"));
+    await writeFile(join(legacyDir, WIDGET_SNAPSHOT_FILE), `${JSON.stringify(snapshot)}\n`, "utf8");
+
+    const result = await migrateLegacyUserData(userDataDir, legacyDir);
+    expect(result.migrated).toBe(true);
+    expect(result.copied).toEqual([WIDGET_CONFIG_FILE, WIDGET_SNAPSHOT_FILE]);
+
+    const migratedConfig = JSON.parse(await readFile(join(userDataDir, WIDGET_CONFIG_FILE), "utf8"));
+    expect(migratedConfig.syncToken === token).toBe(true);
+    const migratedSnapshot = JSON.parse(await readFile(join(userDataDir, WIDGET_SNAPSHOT_FILE), "utf8"));
+    expect(migratedSnapshot.generatedAt).toBe(snapshot.generatedAt);
+
+    const legacyConfig = JSON.parse(await readFile(join(legacyDir, WIDGET_CONFIG_FILE), "utf8"));
+    expect(legacyConfig.syncToken === token).toBe(true);
+    expect(await readFile(join(legacyDir, WIDGET_SNAPSHOT_FILE), "utf8")).toContain(snapshot.generatedAt);
+  });
+
+  it("新目录已有 config.json 时不会覆盖，也不删除旧文件", async () => {
+    const root = await mkdtemp(join(tmpdir(), "ai-usage-migrate-"));
+    const legacyDir = join(root, "Electron");
+    const userDataDir = join(root, "ai-usage-tracker");
+    await mkdir(legacyDir, { recursive: true });
+    await mkdir(userDataDir, { recursive: true });
+    const legacyToken = "e".repeat(64);
+    const existingToken = "f".repeat(64);
+    await writeFile(join(legacyDir, WIDGET_CONFIG_FILE), JSON.stringify({ syncToken: legacyToken }), "utf8");
+    await writeFile(join(userDataDir, WIDGET_CONFIG_FILE), JSON.stringify({ syncToken: existingToken }), "utf8");
+
+    const result = await migrateLegacyUserData(userDataDir, legacyDir);
+    expect(result.migrated).toBe(false);
+    expect(result.copied).toEqual([]);
+    const kept = JSON.parse(await readFile(join(userDataDir, WIDGET_CONFIG_FILE), "utf8"));
+    expect(kept.syncToken === existingToken).toBe(true);
+    const original = JSON.parse(await readFile(join(legacyDir, WIDGET_CONFIG_FILE), "utf8"));
+    expect(original.syncToken === legacyToken).toBe(true);
+  });
+
+  it("旧目录没有 config.json 时不进行迁移", async () => {
+    const root = await mkdtemp(join(tmpdir(), "ai-usage-migrate-"));
+    const result = await migrateLegacyUserData(join(root, "new"), join(root, "missing"));
+    expect(result).toEqual({ migrated: false, copied: [] });
+  });
+});
+

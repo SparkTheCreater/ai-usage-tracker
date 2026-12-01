@@ -3,6 +3,7 @@ import {
   sanitizeUsageSnapshot,
   SYNC_HEALTH_PATH,
   SYNC_HOST,
+  SYNC_PAIRING_PATH,
   SYNC_PATH,
   SYNC_PORT,
   SYNC_TOKEN_HEADER,
@@ -87,6 +88,15 @@ async function handle(
 
   if (url.pathname === SYNC_HEALTH_PATH && req.method === "GET") {
     send(res, 200, { ok: true });
+    return;
+  }
+
+  if (url.pathname === SYNC_PAIRING_PATH) {
+    if (req.method === "GET") {
+      send(res, 200, { ok: true, token: options.token });
+      return;
+    }
+    send(res, 405, { ok: false, message: "不支持的请求方法" });
     return;
   }
 
