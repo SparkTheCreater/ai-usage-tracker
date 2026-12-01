@@ -48,6 +48,35 @@ form.addEventListener("submit", (event) => {
   });
 });
 
+type DiagnosticCard = {
+  title: string;
+  diagnostics?: Array<{ path: string; value: string | number | boolean | null }>;
+};
+
+function diagnosticLines(cards: DiagnosticCard[]): string[] {
+  const lines: string[] = [];
+  for (const card of cards) {
+    if (!card.diagnostics || card.diagnostics.length === 0) {
+      continue;
+    }
+    lines.push(card.title);
+    for (const item of card.diagnostics) {
+      lines.push(`  ${item.path}: ${String(item.value)}`);
+    }
+  }
+  return lines;
+}
+
+function renderDiagnostics(section: HTMLElement, body: HTMLElement, lines: string[]): void {
+  if (lines.length === 0) {
+    section.hidden = true;
+    body.textContent = "";
+    return;
+  }
+  section.hidden = false;
+  body.textContent = lines.join("\n");
+}
+
 async function loadDiagnostics(): Promise<void> {
   const section = document.getElementById("diagnostics") as HTMLElement | null;
   const body = document.getElementById("diagnosticsBody") as HTMLElement | null;
@@ -56,25 +85,9 @@ async function loadDiagnostics(): Promise<void> {
   }
   try {
     const payload = (await chrome.runtime.sendMessage({ type: "GET_SNAPSHOT" })) as {
-      snapshot?: { cards?: Array<{ title: string; diagnostics?: Array<{ path: string; value: string | number | boolean | null }> }> };
+      snapshot?: { cards?: DiagnosticCard[] };
     };
-    const lines: string[] = [];
-    for (const card of payload.snapshot?.cards ?? []) {
-      if (!card.diagnostics || card.diagnostics.length === 0) {
-        continue;
-      }
-      lines.push(card.title);
-      for (const item of card.diagnostics) {
-        lines.push(`  ${item.path}: ${String(item.value)}`);
-      }
-    }
-    if (lines.length === 0) {
-      section.hidden = true;
-      body.textContent = "";
-      return;
-    }
-    section.hidden = false;
-    body.textContent = lines.join("\n");
+    renderDiagnostics(section, body, diagnosticLines(payload.snapshot?.cards ?? []));
   } catch {
     section.hidden = true;
   }
