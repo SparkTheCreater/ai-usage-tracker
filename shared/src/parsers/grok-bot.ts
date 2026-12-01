@@ -28,7 +28,7 @@ export function parseGrokBotUsage(payload: unknown): GrokBotUsage {
       "nextResetAt",
       "next_reset",
       "resetAt",
-    ]) ??
+    ]) ||
     firstNumber(source, [
       "next_reset_timestamp_utc",
       "nextResetTimestampUtc",
@@ -38,7 +38,7 @@ export function parseGrokBotUsage(payload: unknown): GrokBotUsage {
     ]);
   return {
     usagePercent,
-    nextReset: parseTimestamp(resetRaw) ?? undefined,
+    nextReset: parseTimestamp(resetRaw) || undefined,
   };
 }
 

@@ -28,3 +28,9 @@ describe("Grok Bot 解析器", () => {
     expect(hasGrokBotUsage(usage)).toBe(false);
   });
 });
+
+  it("只有百分比或只有重置时间也视为有用量", () => {
+    expect(hasGrokBotUsage({ usagePercent: 0 })).toBe(true);
+    expect(hasGrokBotUsage({ nextReset: new Date("2026-12-05T00:00:00.000Z") })).toBe(true);
+    expect(hasGrokBotUsage({})).toBe(false);
+  });
