@@ -24,44 +24,48 @@ function joinPath(prefix: string, key: string): string {
   return prefix ? `${prefix}.${key}` : key;
 }
 
-function walk(
-  value: unknown,
+function shouldStopWalk(value: unknown, depth: number, entries: DiagnosticField[], maxEntries: number): boolean {
+  return entries.length >= maxEntries || depth > 8 || value === undefined;
+}
+
+function walkPrimitive(value: number | boolean | null, prefix: string, entries: DiagnosticField[]): void {
+  if (typeof value === "number" && !Number.isFinite(value)) {
+    return;
+  }
+  if (prefix) {
+    entries.push({ path: prefix, value });
+  }
+}
+
+function walkString(value: string, prefix: string, entries: DiagnosticField[]): void {
+  if (prefix && !isTokenishString(value)) {
+    entries.push({ path: prefix, value });
+  }
+}
+
+function walkArray(
+  value: unknown[],
   prefix: string,
   depth: number,
   entries: DiagnosticField[],
   maxEntries: number,
 ): void {
-  if (entries.length >= maxEntries || depth > 8 || value === undefined) {
+  if (value.length === 0 && prefix) {
+    entries.push({ path: prefix, value: "[]" });
     return;
   }
-  if (value === null || typeof value === "number" || typeof value === "boolean") {
-    if (typeof value === "number" && !Number.isFinite(value)) {
-      return;
-    }
-    if (prefix) {
-      entries.push({ path: prefix, value });
-    }
-    return;
-  }
-  if (typeof value === "string") {
-    if (prefix && !isTokenishString(value)) {
-      entries.push({ path: prefix, value });
-    }
-    return;
-  }
-  if (Array.isArray(value)) {
-    if (value.length === 0 && prefix) {
-      entries.push({ path: prefix, value: "[]" });
-      return;
-    }
-    value.slice(0, 8).forEach((item, index) => {
-      walk(item, `${prefix}[${index}]`, depth + 1, entries, maxEntries);
-    });
-    return;
-  }
-  if (!isRecord(value)) {
-    return;
-  }
+  value.slice(0, 8).forEach((item, index) => {
+    walk(item, `${prefix}[${index}]`, depth + 1, entries, maxEntries);
+  });
+}
+
+function walkRecord(
+  value: Record<string, unknown>,
+  prefix: string,
+  depth: number,
+  entries: DiagnosticField[],
+  maxEntries: number,
+): void {
   for (const [key, item] of Object.entries(value)) {
     if (hasForbiddenKey(key)) {
       continue;
@@ -71,6 +75,43 @@ function walk(
       return;
     }
   }
+}
+
+function walkValue(
+  value: unknown,
+  prefix: string,
+  depth: number,
+  entries: DiagnosticField[],
+  maxEntries: number,
+): void {
+  if (value === null || typeof value === "number" || typeof value === "boolean") {
+    walkPrimitive(value, prefix, entries);
+    return;
+  }
+  if (typeof value === "string") {
+    walkString(value, prefix, entries);
+    return;
+  }
+  if (Array.isArray(value)) {
+    walkArray(value, prefix, depth, entries, maxEntries);
+    return;
+  }
+  if (isRecord(value)) {
+    walkRecord(value, prefix, depth, entries, maxEntries);
+  }
+}
+
+function walk(
+  value: unknown,
+  prefix: string,
+  depth: number,
+  entries: DiagnosticField[],
+  maxEntries: number,
+): void {
+  if (shouldStopWalk(value, depth, entries, maxEntries)) {
+    return;
+  }
+  walkValue(value, prefix, depth, entries, maxEntries);
 }
 
 /** 抽取接口响应中的字段路径与数值摘要，自动跳过 Cookie、Token 等敏感值。 */
