@@ -1,0 +1,70 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { collectUsage } from "../src/collect.js";
+
+const now = new Date("2026-12-01T08:00:00.000Z");
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+function storageArea(initial: Record<string, unknown> = {}) {
+  const store = { ...initial };
+  return {
+    store,
+    get: vi.fn(async (keys?: string | string[]) => {
+      const list = keys === undefined ? Object.keys(store) : Array.isArray(keys) ? keys : [keys];
+      const result: Record<string, unknown> = {};
+      for (const key of list) {
+        result[key] = store[key];
+      }
+      return result;
+    }),
+    set: vi.fn(async (payload: Record<string, unknown>) => {
+      Object.assign(store, payload);
+    }),
+  };
+}
+
+describe("汇总采集", () => {
+  it("演示模式直接返回四张示意卡片，不请求网络", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const snapshot = await collectUsage(now, {
+      deepseekApiKey: "",
+      moonshotApiKey: "",
+      syncToken: "",
+      demoMode: true,
+      refreshIntervalMinutes: 15,
+    });
+    expect(snapshot.cards).toHaveLength(4);
+    expect(snapshot.cards.map((card) => card.id)).toEqual(["deepseek", "moonshot", "cursor", "grok-bot"]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("非演示模式会采集四家并写回历史缓存，失败时不编造数字", async () => {
+    const local = storageArea();
+    vi.stubGlobal("chrome", {
+      cookies: { get: vi.fn(async () => undefined) },
+      storage: { local, session: undefined },
+    });
+    vi.stubGlobal("fetch", vi.fn());
+    const snapshot = await collectUsage(now, {
+      deepseekApiKey: "",
+      moonshotApiKey: "",
+      syncToken: "",
+      demoMode: false,
+      refreshIntervalMinutes: 15,
+    });
+    expect(snapshot.cards).toHaveLength(4);
+    expect(snapshot.cards.map((card) => card.id)).toEqual(["deepseek", "moonshot", "cursor", "grok-bot"]);
+    expect(snapshot.cards.every((card) => card.status === "not-configured" || card.status === "unavailable")).toBe(
+      true,
+    );
+    expect(snapshot.cards.every((card) => (card.metrics ?? []).every((metric) => metric.value === undefined))).toBe(
+      true,
+    );
+    expect(local.store.deepseekHistory).toEqual([]);
+    expect(local.store.moonshotHistory).toEqual([]);
+  });
+});

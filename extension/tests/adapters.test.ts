@@ -1,0 +1,249 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { collectCursor } from "../src/adapters/cursor.js";
+import { collectDeepSeek } from "../src/adapters/deepseek.js";
+import { collectGrokBot, GROK_BOT_GUIDANCE } from "../src/adapters/grok-bot.js";
+import { collectMoonshot } from "../src/adapters/moonshot.js";
+import {
+  DEEPSEEK_CONSOLE_EXPIRED_MESSAGE,
+  DEEPSEEK_NOT_CONFIGURED_MESSAGE,
+  MOONSHOT_NOT_CONFIGURED_MESSAGE,
+} from "@ai-usage-tracker/shared";
+
+const now = new Date("2026-12-01T08:00:00.000Z");
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function storageArea(initial: Record<string, unknown> = {}) {
+  const store = { ...initial };
+  return {
+    get: vi.fn(async (keys?: string | string[]) => {
+      const list = keys === undefined ? Object.keys(store) : Array.isArray(keys) ? keys : [keys];
+      const result: Record<string, unknown> = {};
+      for (const key of list) {
+        result[key] = store[key];
+      }
+      return result;
+    }),
+    set: vi.fn(async (payload: Record<string, unknown>) => {
+      Object.assign(store, payload);
+    }),
+    remove: vi.fn(async (key: string) => {
+      delete store[key];
+    }),
+  };
+}
+
+function stubChrome(options: { cookie?: string; deepseekToken?: string } = {}) {
+  const local = storageArea(
+    options.deepseekToken ? { deepseekUserToken: options.deepseekToken } : {},
+  );
+  vi.stubGlobal("chrome", {
+    cookies: {
+      get: vi.fn(async () => (options.cookie ? { value: options.cookie } : undefined)),
+    },
+    storage: { local, session: undefined },
+  });
+}
+
+describe("Cursor 采集", () => {
+  it("没有会话 Cookie 时不编造数字", async () => {
+    stubChrome();
+    const card = await collectCursor(now);
+    expect(card.status).toBe("unavailable");
+    expect(card.message).toContain("未检测到 cursor.com 登录态");
+    expect(card.metrics).toEqual([]);
+  });
+
+  it("会话存在但两个接口都失败时提示稍后重试", async () => {
+    stubChrome({ cookie: "session-token" });
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ error: "down" }, 503)));
+    const card = await collectCursor(now);
+    expect(card.status).toBe("error");
+    expect(card.message).toBe("服务暂时不可用，请稍后重试");
+    expect(card.metrics).toEqual([]);
+  });
+
+  it("解析出订阅与周期用量，并把整数花费按美分换算", async () => {
+    stubChrome({ cookie: "session-token" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("usage-summary")) {
+          return jsonResponse({
+            membershipType: "pro_plus",
+            billingCycleStart: "2026-11-16T00:00:00.000Z",
+            billingCycleEnd: "2026-12-16T00:00:00.000Z",
+            individualUsage: {
+              plan: { used: 100, limit: 500, autoPercentUsed: 20, apiPercentUsed: 8 },
+              onDemand: { usedCents: 2029 },
+            },
+          });
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+    const card = await collectCursor(now);
+    expect(card.status).toBe("ok");
+    const spend = card.metrics.find((item) => item.id === "on-demand");
+    expect(spend?.value).toBeCloseTo(20.29);
+  });
+});
+
+describe("Grok Bot 采集", () => {
+  it("没有会话时提示先登录，不编造额度", async () => {
+    stubChrome();
+    const card = await collectGrokBot(now);
+    expect(card.status).toBe("unavailable");
+    expect(card.message).toBe(GROK_BOT_GUIDANCE);
+    expect(card.metrics).toEqual([]);
+  });
+
+  it("会话存在但接口失败时不编造额度", async () => {
+    stubChrome({ cookie: "grok-session" });
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ error: "no" }, 401)));
+    const card = await collectGrokBot(now);
+    expect(card.status).toBe("unavailable");
+    expect(card.message).toContain("认证失败");
+    expect(card.metrics).toEqual([]);
+  });
+
+  it("解析本周额度与重置时间", async () => {
+    stubChrome({ cookie: "grok-session" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({
+          usage_percent: 45.3,
+          next_reset_at: "2026-12-02T05:53:00.000Z",
+        }),
+      ),
+    );
+    const card = await collectGrokBot(now);
+    expect(card.status).toBe("ok");
+    expect(card.metrics.find((item) => item.id === "weekly-quota")?.percent).toBeCloseTo(45.3);
+    expect(card.metrics.find((item) => item.id === "reset")?.text).toContain("12月2日");
+  });
+});
+
+describe("DeepSeek 采集", () => {
+  it("既没有 API Key 也没有控制台 token 时显示未配置", async () => {
+    stubChrome();
+    const result = await collectDeepSeek({ apiKey: "", history: [], now });
+    expect(result.card.status).toBe("not-configured");
+    expect(result.card.message).toBe(DEEPSEEK_NOT_CONFIGURED_MESSAGE);
+  });
+
+  it("控制台 token 失效时提示刷新页面", async () => {
+    stubChrome({ deepseekToken: "expired-token" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ code: 40003, msg: "Authorization Failed (invalid token)" }, 200)),
+    );
+    const result = await collectDeepSeek({ apiKey: "", history: [], now });
+    expect(result.card.status).toBe("unavailable");
+    expect(result.card.message).toBe(DEEPSEEK_CONSOLE_EXPIRED_MESSAGE);
+    expect(result.card.metrics).toEqual([]);
+  });
+
+  it("控制台返回余额与花费时展示来源", async () => {
+    stubChrome({ deepseekToken: "user-token" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("get_user_summary")) {
+          return jsonResponse({
+            code: 0,
+            data: {
+              normal_wallets: [{ currency: "CNY", balance: "24.23" }],
+              bonus_wallets: [{ currency: "CNY", balance: "0" }],
+            },
+          });
+        }
+        if (url.includes("cost")) {
+          return jsonResponse({ code: 0, buckets: [{ cost: "1.59" }] });
+        }
+        return jsonResponse({ code: 0, data: {} });
+      }),
+    );
+    const result = await collectDeepSeek({ apiKey: "", history: [], now });
+    expect(result.card.status).toBe("ok");
+    expect(result.card.metrics.find((item) => item.id === "balance")?.value).toBeCloseTo(24.23);
+    expect(result.card.metrics.find((item) => item.id === "spend")?.value).toBeCloseTo(1.59);
+  });
+
+  it("官方余额接口可用时按 CNY 展示余额", async () => {
+    stubChrome();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("api.deepseek.com")) {
+          return jsonResponse({
+            is_available: true,
+            balance_infos: [
+              { currency: "CNY", total_balance: "24.23", granted_balance: "0", topped_up_balance: "24.23" },
+            ],
+          });
+        }
+        return jsonResponse({ error: "no" }, 404);
+      }),
+    );
+    const result = await collectDeepSeek({ apiKey: "sk-test", history: [], now });
+    expect(["ok", "degraded", "estimated"]).toContain(result.card.status);
+    expect(result.card.metrics.find((item) => item.id === "balance")?.value).toBeCloseTo(24.23);
+  });
+});
+
+describe("Kimi 开放平台采集", () => {
+  it("既没有 API Key 也没有控制台会话时显示未配置", async () => {
+    stubChrome();
+    const result = await collectMoonshot({ apiKey: "", history: [], now, session: null });
+    expect(result.card.status).toBe("not-configured");
+    expect(result.card.message).toBe(MOONSHOT_NOT_CONFIGURED_MESSAGE);
+  });
+
+  it("控制台 token 失效时提示重新登录", async () => {
+    stubChrome();
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ code: 401, message: "unauthorized" }, 401)));
+    const result = await collectMoonshot({
+      apiKey: "",
+      history: [],
+      now,
+      session: { origin: "https://platform.moonshot.cn", token: "expired" },
+    });
+    expect(result.card.status).toBe("unavailable");
+    expect(result.card.message).toContain("请重新打开并登录");
+    expect(result.card.metrics).toEqual([]);
+  });
+
+  it("官方余额接口可用时展示余额", async () => {
+    stubChrome();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/v1/users/me/balance")) {
+          return jsonResponse({
+            data: { available_balance: 87.64, voucher_balance: 0, cash_balance: 87.64 },
+          });
+        }
+        return jsonResponse({ data: [] }, 404);
+      }),
+    );
+    const result = await collectMoonshot({ apiKey: "sk-kimi", history: [], now, session: null });
+    expect(["ok", "degraded", "estimated"]).toContain(result.card.status);
+    expect(result.card.metrics.find((item) => item.id === "balance")?.value).toBeCloseTo(87.64);
+  });
+});
