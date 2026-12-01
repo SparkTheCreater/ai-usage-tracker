@@ -29,7 +29,7 @@ export function buildSpendMetric(input: {
     note: joinedMetricNote([
       input.spendNote,
       sourceNote(input.spendSource),
-      ...(input.extraNotes ?? []),
+      ...(input.extraNotes || []),
     ]),
     text: input.value === undefined ? "暂无数据" : undefined,
   };
