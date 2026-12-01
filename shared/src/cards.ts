@@ -6,10 +6,10 @@ export function makeCard(
 ): ProviderCard {
   return {
     id,
-    title: overrides.title ?? PROVIDER_TITLES[id],
-    status: overrides.status ?? "ok",
+    title: overrides.title || PROVIDER_TITLES[id],
+    status: overrides.status || "ok",
     period: overrides.period,
-    metrics: overrides.metrics ?? [],
+    metrics: overrides.metrics || [],
     unofficial: overrides.unofficial,
     message: overrides.message,
     updatedAt: overrides.updatedAt,
@@ -30,7 +30,7 @@ function statusMessageCard(
   return makeCard(id, {
     status,
     message,
-    metrics: extras?.metrics ?? [],
+    metrics: extras?.metrics || [],
     period: extras?.period,
     unofficial: extras?.unofficial,
     updatedAt: extras?.updatedAt,
@@ -54,14 +54,21 @@ export function withUpdatedAt(card: ProviderCard, at: Date = new Date()): Provid
   return { ...card, updatedAt: at.toISOString() };
 }
 
+const STATUS_SEVERITY: CardStatus[] = [
+  "ok",
+  "estimated",
+  "degraded",
+  "not-configured",
+  "unavailable",
+  "error",
+];
+
 export function worstStatus(statuses: CardStatus[]): CardStatus {
-  const rank: Record<CardStatus, number> = {
-    ok: 0,
-    estimated: 1,
-    degraded: 2,
-    "not-configured": 3,
-    unavailable: 4,
-    error: 5,
-  };
-  return statuses.reduce((current, next) => (rank[next] > rank[current] ? next : current), "ok");
+  let worst: CardStatus = "ok";
+  for (const status of STATUS_SEVERITY) {
+    if (statuses.includes(status)) {
+      worst = status;
+    }
+  }
+  return worst;
 }

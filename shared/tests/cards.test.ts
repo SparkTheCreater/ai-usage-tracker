@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { errorCard, notConfiguredCard, unavailableCard, withUpdatedAt } from "../src/cards.js";
+import { errorCard, makeCard, notConfiguredCard, unavailableCard, withUpdatedAt, worstStatus } from "../src/cards.js";
 
 describe("卡片工厂", () => {
   it("errorCard 保留周期、非官方标记和诊断，默认 metrics 为空", () => {
@@ -45,3 +45,44 @@ describe("卡片工厂", () => {
     expect(stamped.message).toBe(card.message);
   });
 });
+
+  it("makeCard 使用默认标题、ok 状态和空指标，并接受自定义覆盖", () => {
+    const defaults = makeCard("cursor");
+    expect(defaults.title).toBe("Cursor 订阅");
+    expect(defaults.status).toBe("ok");
+    expect(defaults.metrics).toEqual([]);
+
+    const custom = makeCard("cursor", {
+      title: "My Cursor",
+      status: "degraded",
+      metrics: [{ id: "auto-pool", label: "Included", kind: "progress", percent: 10 }],
+    });
+    expect(custom.title).toBe("My Cursor");
+    expect(custom.status).toBe("degraded");
+    expect(custom.metrics).toHaveLength(1);
+
+    const withMetrics = errorCard("deepseek", "失败", {
+      metrics: [{ id: "balance", label: "余额", kind: "balance", value: 1, unit: "CNY" }],
+    });
+    expect(withMetrics.metrics).toHaveLength(1);
+    expect(withMetrics.metrics[0]?.value).toBe(1);
+  });
+
+  it("errorCard 在没有 extras 时不抛错，字段保持空缺", () => {
+    const card = errorCard("cursor", "读取失败");
+    expect(card.status).toBe("error");
+    expect(card.message).toBe("读取失败");
+    expect(card.metrics).toEqual([]);
+    expect(card.period).toBeUndefined();
+    expect(card.unofficial).toBeUndefined();
+    expect(card.updatedAt).toBeUndefined();
+    expect(card.diagnostics).toBeUndefined();
+  });
+
+  it("worstStatus 取最严重的状态，空列表视为 ok", () => {
+    expect(worstStatus([])).toBe("ok");
+    expect(worstStatus(["ok", "estimated"])).toBe("estimated");
+    expect(worstStatus(["ok", "estimated", "degraded"])).toBe("degraded");
+    expect(worstStatus(["ok", "error", "degraded"])).toBe("error");
+    expect(worstStatus(["unavailable", "not-configured"])).toBe("unavailable");
+  });
