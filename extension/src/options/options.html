@@ -22,12 +22,7 @@
           Kimi / Moonshot API Key
           <input id="moonshotApiKey" type="password" autocomplete="off" placeholder="sk-..." />
         </label>
-        <p class="hint">可选。用于查看开放平台余额和花费。网页会员用量默认会在你登录 kimi.com 后自动检测，不必先填 Key。以 sk-admin- 开头的企业认证 Admin Key 才能拉取官方日账单。</p>
-
-        <label class="row">
-          <input id="kimiMembershipEnabled" type="checkbox" checked />
-          自动检测 Kimi 网页会员（默认开启，需已登录 kimi.com，非官方接口）
-        </label>
+        <p class="hint">可选。不填也可以：只要在本浏览器登录 platform.kimi.com 或 platform.moonshot.cn（国际站为 platform.kimi.ai），插件就会读取余额和本月花费。填写 API Key 可更稳定地显示余额。以 sk-admin- 开头的企业认证 Admin Key 仍可拉取官方日账单。</p>
 
         <label class="row">
           <input id="demoMode" type="checkbox" />

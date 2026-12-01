@@ -14,14 +14,12 @@ export type ShanghaiTimeZone = typeof SHANGHAI_TIMEZONE;
 export type ProviderId =
   | "deepseek"
   | "moonshot"
-  | "kimi-membership"
   | "cursor"
   | "grok-bot";
 
 export const PROVIDER_TITLES: Record<ProviderId, string> = {
   deepseek: "DeepSeek",
-  moonshot: "Kimi 开放平台",
-  "kimi-membership": "Kimi 网页会员",
+  moonshot: "Kimi / Moonshot 开放平台",
   cursor: "Cursor 订阅",
   "grok-bot": "Grok Bot",
 };
@@ -29,7 +27,6 @@ export const PROVIDER_TITLES: Record<ProviderId, string> = {
 export const PROVIDER_ORDER: ProviderId[] = [
   "deepseek",
   "moonshot",
-  "kimi-membership",
   "cursor",
   "grok-bot",
 ];

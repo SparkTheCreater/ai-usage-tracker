@@ -105,7 +105,7 @@ function renderCard(card: ProviderCard, demo: boolean): string {
 function renderSnapshot(payload: SnapshotPayload): void {
   const snapshot = payload.snapshot;
   if (!snapshot || snapshot.cards.length === 0) {
-    cardsEl.innerHTML = '<p class="empty">还没有用量数据。可先在浏览器登录 platform.deepseek.com、kimi.com 或 cursor.com，也可填写 API Key，或开启演示模式预览效果。</p>';
+    cardsEl.innerHTML = '<p class="empty">还没有用量数据。可先在浏览器登录 platform.deepseek.com、platform.kimi.com 或 cursor.com，也可填写 API Key，或开启演示模式预览效果。</p>';
   } else {
     const demo = Boolean(snapshot.demo || payload.demoMode);
     cardsEl.innerHTML = snapshot.cards.map((card) => renderCard(card, demo)).join("");

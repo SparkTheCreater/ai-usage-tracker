@@ -4,7 +4,6 @@ const form = document.getElementById("form") as HTMLFormElement;
 const statusEl = document.getElementById("status") as HTMLElement;
 const deepseekApiKey = document.getElementById("deepseekApiKey") as HTMLInputElement;
 const moonshotApiKey = document.getElementById("moonshotApiKey") as HTMLInputElement;
-const kimiMembershipEnabled = document.getElementById("kimiMembershipEnabled") as HTMLInputElement;
 const demoMode = document.getElementById("demoMode") as HTMLInputElement;
 const syncToken = document.getElementById("syncToken") as HTMLInputElement;
 const refreshIntervalMinutes = document.getElementById(
@@ -15,7 +14,6 @@ async function hydrate(): Promise<void> {
   const settings = await loadSettings();
   deepseekApiKey.value = settings.deepseekApiKey;
   moonshotApiKey.value = settings.moonshotApiKey;
-  kimiMembershipEnabled.checked = settings.kimiMembershipEnabled;
   demoMode.checked = settings.demoMode;
   syncToken.value = settings.syncToken;
   refreshIntervalMinutes.value = String(settings.refreshIntervalMinutes);
@@ -27,7 +25,6 @@ form.addEventListener("submit", (event) => {
   const settings = {
     deepseekApiKey: deepseekApiKey.value.trim(),
     moonshotApiKey: moonshotApiKey.value.trim(),
-    kimiMembershipEnabled: kimiMembershipEnabled.checked,
     demoMode: demoMode.checked,
     syncToken: syncToken.value.trim(),
     refreshIntervalMinutes: normalizeRefreshInterval(refreshIntervalMinutes.value),

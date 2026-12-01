@@ -22,8 +22,6 @@
     "https://api.deepseek.com/*",
     "https://platform.deepseek.com/*",
     "https://api.moonshot.cn/*",
-    "https://www.kimi.com/*",
-    "https://kimi.com/*",
     "https://cursor.com/*",
     "https://www.cursor.com/*",
     "http://127.0.0.1:47891/*"

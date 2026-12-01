@@ -3,7 +3,6 @@ import {
   formatShanghaiDateTime,
   formatShanghaiShortDate,
   getShanghaiCalendarMonth,
-  shanghaiLocalToDate,
 } from "./periods.js";
 import { SHANGHAI_TIMEZONE, SNAPSHOT_VERSION, type UsageSnapshot } from "./types.js";
 
@@ -17,7 +16,6 @@ export function generateDemoSnapshot(now: Date = new Date()): UsageSnapshot {
   const cursorStart = addDays(now, -18);
   const cursorEnd = addDays(now, 12);
   const grokReset = addDays(now, 3);
-  const expire = shanghaiLocalToDate(month.year, month.month, 20);
 
   return {
     version: SNAPSHOT_VERSION,
@@ -57,28 +55,6 @@ export function generateDemoSnapshot(now: Date = new Date()): UsageSnapshot {
             value: 13.5,
             unit: "CNY",
             estimated: true,
-          },
-        ],
-        updatedAt: now.toISOString(),
-      }),
-      makeCard("kimi-membership", {
-        status: "ok",
-        unofficial: true,
-        period: {
-          start: now.toISOString(),
-          end: expire.toISOString(),
-          timeZone: SHANGHAI_TIMEZONE,
-          kind: "subscription-cycle",
-          label: `到期 ${formatShanghaiShortDate(expire)}`,
-        },
-        metrics: [
-          { id: "membership", label: "会员额度", kind: "progress", percent: 62 },
-          { id: "kimi-code", label: "Kimi Code", kind: "progress", percent: 18 },
-          {
-            id: "expire",
-            label: "到期时间",
-            kind: "datetime",
-            text: `${month.year}年${month.month}月20日`,
           },
         ],
         updatedAt: now.toISOString(),

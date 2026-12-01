@@ -4,6 +4,7 @@ import {
   estimatePeriodSpend,
   isMoonshotAdminKey,
   makeCard,
+  MOONSHOT_NOT_CONFIGURED_MESSAGE,
   notConfiguredCard,
   parseMoonshotBalance,
   parseMoonshotDailyBills,
@@ -35,7 +36,7 @@ export async function collectMoonshot(
   if (!input.apiKey.trim()) {
     return {
       card: withUpdatedAt(
-        notConfiguredCard("moonshot", "填写开放平台 API Key，或在浏览器登录 kimi.com 查看网页会员用量"),
+        notConfiguredCard("moonshot", MOONSHOT_NOT_CONFIGURED_MESSAGE),
         now,
       ),
       history: input.history,

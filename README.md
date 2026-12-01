@@ -48,7 +48,7 @@ npm start -w @ai-usage-tracker/desktop-widget
 1. 打开 Chrome / Edge 的扩展程序页面，开启「开发者模式」。
 2. 选择「加载已解压的扩展程序」，目录选 `extension/dist`。
 3. 点击工具栏图标进入「设置」，把刚才复制的同步 Token 粘贴进去。
-4. DeepSeek 和 Kimi 网页会员不必先填 API Key：在本浏览器登录 platform.deepseek.com 或 kimi.com 即可读取。开放平台余额仍可按需填写 Moonshot API Key。
+4. DeepSeek 和 Kimi 开放平台不必先填 API Key：在本浏览器登录 platform.deepseek.com，或 platform.kimi.com / platform.moonshot.cn 即可读取。也可按需填写对应 API Key 以更稳定地显示余额。
 5. 若只想先看效果，打开「演示模式」即可生成贴近真实数据的模拟快照，并同步到桌面小组件。
 
 插件会按设定的间隔自动刷新，也可以在弹窗里点「刷新」。
@@ -58,8 +58,7 @@ npm start -w @ai-usage-tracker/desktop-widget
 | 服务 | 周期 | 如何取值 | 降级策略 |
 | --- | --- | --- | --- |
 | DeepSeek | 北京时间自然月 | 已登录 `platform.deepseek.com` 即可读取本月花费，并尝试同步控制台余额。API Key 可选，用于更稳定地显示余额 | 既没有 Key 也未登录控制台时，提示「填写 API Key，或在浏览器登录 platform.deepseek.com」。只有花费、没有余额时会提示可补填 Key。未登录控制台且已有余额时，用每日余额快照估算花费 |
-| Kimi 开放平台 | 北京时间自然月 | 可选 API Key 查余额。以 `sk-admin-` 开头的企业认证 Admin Key 还可拉取日账单（1 元 = 100,000 单位） | 没填 Key 时，若网页会员已取到数据，只温和提示「可选：填写 API Key 查看开放平台余额」；两者都没有则引导登录 kimi.com 或填写 Key |
-| Kimi 网页会员 | 会员自身周期 | 默认自动检测。复用你在 `kimi.com` 的登录态，读取额度占用、到期或重置时间，无需 API Key | 非官方接口。未登录或接口失败时优雅降级，不编造数字。可在设置中关闭检测 |
+| Kimi / Moonshot 开放平台 | 北京时间自然月 | 已登录 `platform.kimi.com` 或 `platform.moonshot.cn`（国际站为 `platform.kimi.ai`）即可读取余额和本月花费。API Key 可选，用于更稳定地显示余额。以 `sk-admin-` 开头的企业认证 Admin Key 还可拉取官方日账单（1 元 = 100,000 单位） | 既没有 Key 也未登录控制台时，提示先打开并登录开放平台控制台。个人普通 Key 没有官方月消费接口，本月花费仍优先走控制台会话。未登录且只有官方余额时，用每日余额快照估算花费 |
 | Cursor 订阅 | 你的订阅周期（不是自然月） | 复用 `cursor.com` 登录 Cookie，展示周期起止、Included（Cursor）与 Others（第三方）两条进度条，以及 On-Demand 按需计费。卡片底部可展开脱敏诊断信息 | 未登录或字段缺失时显示说明，不把 Cursor 的月度双池和 Grok Bot 混在一起。0% 也会正常渲染 |
 | Grok Bot | 独立的周额度周期 | 复用同一套 `cursor.com` 登录态，读取本周已用比例和下次重置时间（按北京时间显示） | 非官方接口。失败或字段为空时，提示到「Grok Bot 设置 → Usage & billing」（或 [cursor.com/dashboard](https://cursor.com/dashboard)）查看，绝不编造数字 |
 
@@ -67,6 +66,7 @@ npm start -w @ai-usage-tracker/desktop-widget
 
 - 所有时间展示均使用 `Asia/Shanghai`（UTC+8，无夏令时）。
 - DeepSeek 不必先填 API Key：至少打开并登录一次 [platform.deepseek.com](https://platform.deepseek.com)，插件会从页面读取控制台会话以获取本月花费。
+- Kimi 开放平台不必先填 API Key：至少打开并登录一次 [platform.kimi.com](https://platform.kimi.com) 或 [platform.moonshot.cn](https://platform.moonshot.cn)（国际站为 [platform.kimi.ai](https://platform.kimi.ai)）。
 - Cursor 和 Grok Bot 需要在**同一个浏览器**里登录 [cursor.com](https://cursor.com)。
 
 ## 安全约定
@@ -100,6 +100,9 @@ npm start -w @ai-usage-tracker/desktop-widget
 
 **DeepSeek 只有余额，没有本月花费**  
 打开并登录 `platform.deepseek.com` 后再刷新。若仍未登录，卡片会改用余额快照估算。
+
+**Kimi 开放平台没有余额或本月花费**  
+打开并登录 `platform.kimi.com` 或 `platform.moonshot.cn`（国际站为 `platform.kimi.ai`）后再刷新。国内站与国际站的账号和 Key 相互独立，不要混用。
 
 **Cursor 或 Grok Bot 显示暂不可用**  
 在安装了本插件的浏览器中登录 `cursor.com` 后重试。Grok Bot 使用非官方接口，若接口变更，请以客户端设置页或 Dashboard 为准。

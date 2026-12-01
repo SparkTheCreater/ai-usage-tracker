@@ -36,13 +36,12 @@ describe("快照脱敏与校验", () => {
     expect(sanitizeUsageSnapshot(null)).toBeNull();
   });
 
-  it("演示快照包含五家卡片且标记为 demo", () => {
+  it("演示快照包含四家卡片且标记为 demo", () => {
     const demo = generateDemoSnapshot(new Date("2026-12-01T08:00:00.000Z"));
     expect(demo.demo).toBe(true);
     expect(demo.cards.map((card) => card.id)).toEqual([
       "deepseek",
       "moonshot",
-      "kimi-membership",
       "cursor",
       "grok-bot",
     ]);
