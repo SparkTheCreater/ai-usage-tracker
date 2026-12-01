@@ -140,3 +140,33 @@ describe("插件存储", () => {
     expect(session.store.kimiConsoleSession).toBeUndefined();
   });
 });
+
+  it("空字符串设置保持为空，session 存在时 token 写入 session 而非 local", async () => {
+    const local = area({ deepseekApiKey: "", moonshotApiKey: "", syncToken: "" });
+    const session = area();
+    vi.stubGlobal("chrome", { storage: { local, session } });
+    const settings = await loadSettings();
+    expect(settings.deepseekApiKey).toBe("");
+    expect(settings.moonshotApiKey).toBe("");
+    expect(settings.syncToken).toBe("");
+
+    await saveDeepseekUserToken("sess-token");
+    expect(session.store.deepseekUserToken).toBe("sess-token");
+    expect(local.store.deepseekUserToken).toBeUndefined();
+    await expect(loadDeepseekUserToken()).resolves.toBe("sess-token");
+
+    await clearKimiConsoleSession();
+    expect(session.remove).toHaveBeenCalledWith("kimiConsoleSession");
+    const sessionEmpty = area({
+      kimiConsoleSession: { origin: "https://platform.kimi.com", token: "" },
+    });
+    const localValid = area({
+      kimiConsoleSession: { origin: "https://platform.kimi.com", token: "from-local" },
+    });
+    vi.stubGlobal("chrome", { storage: { local: localValid, session: sessionEmpty } });
+    await expect(loadKimiConsoleSession()).resolves.toMatchObject({ token: "from-local" });
+
+    const nullSession = area({ kimiConsoleSession: null });
+    vi.stubGlobal("chrome", { storage: { local: area(), session: nullSession } });
+    await expect(loadKimiConsoleSession()).resolves.toBeUndefined();
+  });

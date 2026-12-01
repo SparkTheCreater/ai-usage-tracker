@@ -52,9 +52,9 @@ export function normalizeRefreshInterval(value: unknown): number {
 export async function loadSettings(): Promise<ExtensionSettings> {
   const stored = await chrome.storage.local.get([...SETTINGS_KEYS]);
   return {
-    deepseekApiKey: String(stored.deepseekApiKey ?? DEFAULT_SETTINGS.deepseekApiKey),
-    moonshotApiKey: String(stored.moonshotApiKey ?? DEFAULT_SETTINGS.moonshotApiKey),
-    syncToken: String(stored.syncToken ?? ""),
+    deepseekApiKey: String(stored.deepseekApiKey || DEFAULT_SETTINGS.deepseekApiKey),
+    moonshotApiKey: String(stored.moonshotApiKey || DEFAULT_SETTINGS.moonshotApiKey),
+    syncToken: String(stored.syncToken || ""),
     demoMode: Boolean(stored.demoMode),
     refreshIntervalMinutes: normalizeRefreshInterval(stored.refreshIntervalMinutes),
   };
@@ -99,7 +99,7 @@ export async function saveCache(patch: Partial<ExtensionCache>): Promise<void> {
 
 export async function saveDeepseekUserToken(token: string): Promise<void> {
   const parsed = parseDeepSeekUserToken(token);
-  const storage = chrome.storage.session ?? chrome.storage.local;
+  const storage = chrome.storage.session || chrome.storage.local;
   if (!parsed) {
     await storage.remove("deepseekUserToken");
     return;
@@ -134,12 +134,12 @@ export async function saveKimiConsoleSession(session: KimiConsoleSession): Promi
       organizationId: session.organizationId,
     },
   };
-  const storage = chrome.storage.session ?? chrome.storage.local;
+  const storage = chrome.storage.session || chrome.storage.local;
   await storage.set(payload);
 }
 
 export async function clearKimiConsoleSession(): Promise<void> {
-  const storage = chrome.storage.session ?? chrome.storage.local;
+  const storage = chrome.storage.session || chrome.storage.local;
   await storage.remove("kimiConsoleSession");
 }
 
