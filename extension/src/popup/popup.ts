@@ -1,16 +1,5 @@
-import {
-  formatCompactDateTime,
-  renderCompactSheetHtml,
-  type UsageSnapshot,
-} from "@ai-usage-tracker/shared";
-
-interface SnapshotPayload {
-  snapshot?: UsageSnapshot;
-  lastSyncAt?: string;
-  lastSyncOk?: boolean;
-  lastSyncError?: string;
-  demoMode?: boolean;
-}
+import { renderCompactSheetHtml } from "@ai-usage-tracker/shared";
+import { renderPopupSnapshot, type SnapshotPayload } from "./render-snapshot.js";
 
 const cardsEl = document.getElementById("cards") as HTMLElement;
 const updatedEl = document.getElementById("updated") as HTMLElement;
@@ -19,15 +8,7 @@ const refreshBtn = document.getElementById("refresh") as HTMLButtonElement;
 const settingsBtn = document.getElementById("settings") as HTMLButtonElement;
 
 function renderSnapshot(payload: SnapshotPayload): void {
-  const snapshot = payload.snapshot;
-  cardsEl.innerHTML = renderCompactSheetHtml(snapshot?.cards ?? []);
-  updatedEl.textContent = snapshot?.generatedAt
-    ? formatCompactDateTime(new Date(snapshot.generatedAt))
-    : "";
-  const synced = Boolean(payload.lastSyncOk);
-  syncEl.classList.toggle("ok", synced);
-  syncEl.title = synced ? "已同步" : "未同步";
-  syncEl.setAttribute("aria-label", synced ? "已同步" : "未同步");
+  renderPopupSnapshot({ cardsEl, updatedEl, syncEl }, payload);
 }
 
 async function request(type: "GET_SNAPSHOT" | "REFRESH"): Promise<SnapshotPayload> {

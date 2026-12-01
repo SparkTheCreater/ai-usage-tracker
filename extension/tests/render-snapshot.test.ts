@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+import { generateDemoSnapshot } from "@ai-usage-tracker/shared";
+import { renderPopupSnapshot } from "../src/popup/render-snapshot.js";
+import { createFakeElement } from "./dom-mock.js";
+
+const now = new Date("2026-12-01T08:00:00.000Z");
+
+function elements() {
+  return {
+    cardsEl: createFakeElement("cards"),
+    updatedEl: createFakeElement("updated"),
+    syncEl: createFakeElement("sync"),
+  };
+}
+
+describe("弹窗快照渲染", () => {
+  it("有快照且已同步时渲染四家并点亮指示", () => {
+    const els = elements();
+    const snapshot = generateDemoSnapshot(now);
+    renderPopupSnapshot(els, { snapshot, lastSyncOk: true });
+    expect(els.cardsEl.innerHTML).toContain("DeepSeek");
+    expect(els.cardsEl.innerHTML).toContain("Grok Bot");
+    expect(els.updatedEl.textContent).toContain("12/1");
+    expect(els.syncEl.classList.contains("ok")).toBe(true);
+    expect(els.syncEl.title).toBe("已同步");
+    expect(els.syncEl.getAttribute("aria-label")).toBe("已同步");
+  });
+
+  it("没有快照或未同步时渲染空骨架，不编造数字", () => {
+    const els = elements();
+    renderPopupSnapshot(els, { lastSyncOk: false });
+    expect(els.cardsEl.innerHTML).toContain("row");
+    expect(els.updatedEl.textContent).toBe("");
+    expect(els.syncEl.classList.contains("ok")).toBe(false);
+    expect(els.syncEl.title).toBe("未同步");
+    expect(els.syncEl.getAttribute("aria-label")).toBe("未同步");
+  });
+});
