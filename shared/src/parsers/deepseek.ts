@@ -73,6 +73,32 @@ export function deepSeekConsoleLegacyCostUrl(now: Date = new Date()): string {
  * 控制台把登录态存在 localStorage.userToken，格式为 {"value":"<jwt>","__version":"0"}；
  * 登出后 value 为 null。不能把整段 JSON 当作 Bearer。
  */
+function isUsableTokenString(value: unknown): value is string {
+  return typeof value === "string" && Boolean(value.trim()) && value.trim() !== "null";
+}
+
+function tokenFromParsedJson(parsed: unknown): string | undefined | false {
+  if (isUsableTokenString(parsed)) {
+    return parsed.trim();
+  }
+  if (isRecord(parsed)) {
+    const value = parsed.value ?? parsed.token ?? parsed.access_token;
+    return isUsableTokenString(value) ? value.trim() : undefined;
+  }
+  return false;
+}
+
+function tokenFromJsonText(trimmed: string): string | undefined | false {
+  if (!trimmed.startsWith("{") && !trimmed.startsWith("\"")) {
+    return false;
+  }
+  try {
+    return tokenFromParsedJson(JSON.parse(trimmed));
+  } catch {
+    return false;
+  }
+}
+
 export function parseDeepSeekUserToken(raw: string | null | undefined): string | undefined {
   if (raw == null) {
     return undefined;
@@ -81,24 +107,8 @@ export function parseDeepSeekUserToken(raw: string | null | undefined): string |
   if (!trimmed || trimmed === "null") {
     return undefined;
   }
-  if (trimmed.startsWith("{") || trimmed.startsWith("\"")) {
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      if (typeof parsed === "string" && parsed.trim() && parsed.trim() !== "null") {
-        return parsed.trim();
-      }
-      if (isRecord(parsed)) {
-        const value = parsed.value ?? parsed.token ?? parsed.access_token;
-        if (typeof value === "string" && value.trim() && value.trim() !== "null") {
-          return value.trim();
-        }
-        return undefined;
-      }
-    } catch {
-      // 不是 JSON，按原字符串处理
-    }
-  }
-  return trimmed;
+  const fromJson = tokenFromJsonText(trimmed);
+  return fromJson === false ? trimmed : fromJson;
 }
 
 export function readDeepSeekConsoleStatus(
