@@ -31,6 +31,29 @@ async function cursorRequest(path: string, method: "GET" | "POST"): Promise<Retu
   });
 }
 
+function cursorRequestError(
+  summaryRes: Awaited<ReturnType<typeof cursorRequest>>,
+  periodRes: Awaited<ReturnType<typeof cursorRequest>>,
+  now: Date,
+): ProviderCard {
+  const status = summaryRes.ok ? periodRes.status : summaryRes.status;
+  return withUpdatedAt(errorCard("cursor", statusMessage(status, "读取 Cursor 订阅用量失败")), now);
+}
+
+function cursorDiagnostics(
+  summaryRes: Awaited<ReturnType<typeof cursorRequest>>,
+  periodRes: Awaited<ReturnType<typeof cursorRequest>>,
+) {
+  return [
+    ...(summaryRes.ok ? summarizeDiagnosticFields(summaryRes.data, { prefix: "usage-summary" }) : []),
+    ...(periodRes.ok ? summarizeDiagnosticFields(periodRes.data, { prefix: "period-usage" }) : []),
+  ];
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
+
 export async function collectCursor(now: Date = new Date()): Promise<ProviderCard> {
   try {
     const cookie = await getCursorSessionCookie();
@@ -47,26 +70,14 @@ export async function collectCursor(now: Date = new Date()): Promise<ProviderCar
     ]);
 
     if (!summaryRes.ok && !periodRes.ok) {
-      const status = summaryRes.ok ? periodRes.status : summaryRes.status;
-      return withUpdatedAt(
-        errorCard("cursor", statusMessage(status, "读取 Cursor 订阅用量失败")),
-        now,
-      );
+      return cursorRequestError(summaryRes, periodRes, now);
     }
 
     const usage = parseCursorUsage(
       summaryRes.ok ? summaryRes.data : undefined,
       periodRes.ok ? periodRes.data : undefined,
     );
-    const diagnostics = [
-      ...(summaryRes.ok
-        ? summarizeDiagnosticFields(summaryRes.data, { prefix: "usage-summary" })
-        : []),
-      ...(periodRes.ok
-        ? summarizeDiagnosticFields(periodRes.data, { prefix: "period-usage" })
-        : []),
-    ];
-
+    const diagnostics = cursorDiagnostics(summaryRes, periodRes);
     if (!hasCursorUsageNumbers(usage) && diagnostics.length === 0) {
       return withUpdatedAt(
         unavailableCard("cursor", "已连接到 Cursor，但响应中没有可用的用量字段"),
@@ -76,9 +87,6 @@ export async function collectCursor(now: Date = new Date()): Promise<ProviderCar
 
     return buildCursorCard(usage, { diagnostics, now });
   } catch (error) {
-    return withUpdatedAt(
-      errorCard("cursor", error instanceof Error ? error.message : "读取 Cursor 订阅用量失败"),
-      now,
-    );
+    return withUpdatedAt(errorCard("cursor", errorMessage(error, "读取 Cursor 订阅用量失败")), now);
   }
 }
