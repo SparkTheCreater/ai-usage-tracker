@@ -49,19 +49,21 @@ export function parseMoonshotBalance(payload: unknown): MoonshotBalance {
   };
 }
 
-export function isDataNotReady(payload: unknown, status?: number): boolean {
-  if (status === 425 || status === 409) {
-    return true;
-  }
-  const message = readErrorMessage(payload, "");
-  const type = asString(
+function moonshotErrorType(payload: unknown): string | undefined {
+  return asString(
     isRecord(payload)
       ? (payload.error && isRecord(payload.error) ? payload.error.type : payload.type) ??
           payload.code ??
           payload.error_code
       : undefined,
   );
-  const haystack = `${message} ${type ?? ""}`;
+}
+
+export function isDataNotReady(payload: unknown, status?: number): boolean {
+  if (status === 425 || status === 409) {
+    return true;
+  }
+  const haystack = `${readErrorMessage(payload, "")} ${moonshotErrorType(payload) ?? ""}`;
   return containsToken(haystack, "data_not_ready") || containsToken(haystack, "data not ready");
 }
 
