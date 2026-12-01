@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   TOP_UP_WARNING,
   estimatePeriodSpend,
+  isShanghaiDateString,
   shanghaiDateOffset,
   snapshotsInPeriod,
   upsertDailySnapshot,
@@ -78,5 +79,15 @@ describe("余额日快照估算器", () => {
   it("上海日期加减按日历日计算", () => {
     expect(shanghaiDateOffset("2026-12-31", 1)).toBe("2027-01-01");
     expect(shanghaiDateOffset("2024-02-28", 1)).toBe("2024-02-29");
+  });
+});
+
+describe("上海日期字符串", () => {
+  it("只接受真实存在的 YYYY-MM-DD", () => {
+    expect(isShanghaiDateString("2026-12-01")).toBe(true);
+    expect(isShanghaiDateString("2026-13-01")).toBe(false);
+    expect(isShanghaiDateString("2026-02-30")).toBe(false);
+    expect(isShanghaiDateString("26-12-01")).toBe(false);
+    expect(isShanghaiDateString("2026-00-01")).toBe(false);
   });
 });

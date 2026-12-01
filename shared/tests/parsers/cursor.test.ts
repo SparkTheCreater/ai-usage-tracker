@@ -213,3 +213,29 @@ describe("Cursor 订阅解析器", () => {
     expect(metrics[0]?.percent).toBeCloseTo(20.29);
   });
 });
+
+describe("Cursor 卡片与套餐名", () => {
+  it("把套餐标识格式化为 Cursor 前缀的展示名", () => {
+    expect(formatCursorPlanName()).toBe("Cursor 订阅");
+    expect(formatCursorPlanName("pro_plus")).toBe("Cursor Pro+");
+    expect(formatCursorPlanName("Cursor Pro")).toBe("Cursor Pro");
+    expect(formatCursorPlanName("free")).toBe("Cursor Free");
+  });
+
+  it("有计费周期但没有进度条时给出提示，有 On-Demand 仍视为成功", () => {
+    const card = buildCursorCard(
+      {
+        billingCycleStart: new Date("2026-11-06T00:00:00+08:00"),
+        billingCycleEnd: new Date("2026-12-06T00:00:00+08:00"),
+        onDemandUsed: 20.29,
+        onDemandCurrency: "USD",
+        membershipType: "pro_plus",
+      },
+      { now: new Date("2026-12-01T08:00:00.000Z") },
+    );
+    expect(card.title).toBe("Cursor Pro+");
+    expect(card.status).toBe("ok");
+    expect(card.metrics.some((item) => item.id === "on-demand" && item.value === 20.29)).toBe(true);
+    expect(card.period?.kind).toBe("subscription-cycle");
+  });
+});

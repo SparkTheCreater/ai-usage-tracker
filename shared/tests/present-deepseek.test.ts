@@ -100,3 +100,36 @@ describe("DeepSeek 免 Key 展示", () => {
     expect(card.metrics).toEqual([]);
   });
 });
+
+  it("没有控制台花费时可用余额估算，并标明估算来源", () => {
+    const card = presentDeepSeekUsage({
+      hasApiKey: true,
+      hasUserToken: false,
+      balance: { currency: "CNY", totalBalance: 20, grantedBalance: 0, toppedUpBalance: 20 },
+      balanceSource: "official-api",
+      estimate: { amount: 1.59, warning: "余额快照天数不足" },
+      period,
+      now,
+    });
+    expect(card.status).toBe("estimated");
+    const spend = card.metrics.find((item) => item.id === "spend");
+    expect(spend?.value).toBeCloseTo(1.59);
+    expect(spend?.estimated).toBe(true);
+    expect(spend?.note).toContain("来源：余额快照估算");
+    expect(card.message).toContain("余额快照天数不足");
+  });
+
+  it("已登录控制台但未能解析花费时给出提示", () => {
+    const card = presentDeepSeekUsage({
+      hasApiKey: true,
+      hasUserToken: true,
+      balance: { currency: "CNY", totalBalance: 20, grantedBalance: 0, toppedUpBalance: 20 },
+      balanceSource: "official-api",
+      period,
+      now,
+    });
+    expect(card.status).toBe("degraded");
+    expect(card.message).toContain("未能解析本月花费");
+    const spend = card.metrics.find((item) => item.id === "spend");
+    expect(spend?.text).toBe("暂无数据");
+  });

@@ -22,3 +22,24 @@ describe("诊断信息脱敏", () => {
     expect(fields.some((item) => String(item.value).includes("sk-live"))).toBe(false);
   });
 });
+
+  it("记录空数组，并跳过不可解析的数值与 token 形态字符串", () => {
+    const fields = summarizeDiagnosticFields(
+      {
+        empty: [],
+        invalid: Number.NaN,
+        note: "ok",
+        jwtish: "aaa." + "b".repeat(40) + ".ccc",
+        list: [1, { ok: true }],
+      },
+      { prefix: "probe" },
+    );
+    const paths = fields.map((item) => item.path);
+    expect(paths).toContain("probe.empty");
+    expect(fields.find((item) => item.path === "probe.empty")?.value).toBe("[]");
+    expect(paths).toContain("probe.note");
+    expect(paths).toContain("probe.list[0]");
+    expect(paths).toContain("probe.list[1].ok");
+    expect(paths).not.toContain("probe.invalid");
+    expect(paths).not.toContain("probe.jwtish");
+  });

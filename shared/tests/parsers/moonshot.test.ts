@@ -19,6 +19,7 @@ import {
   parseMoonshotDailyBills,
   resolveKimiConsoleMonthSpend,
   unwrapKimiConsoleData,
+  consoleOriginsForSite,
 } from "../../src/index.js";
 
 describe("Kimi / Moonshot 解析器", () => {
@@ -195,5 +196,48 @@ describe("Kimi 开放平台控制台会话解析", () => {
     expect(kimiConsoleSpendCutoff(new Date("2026-12-02T06:30:00+08:00")).lastCompleteDate).toBe(
       "2026-11-30",
     );
+  });
+});
+
+describe("控制台站点与账单回退", () => {
+  it("国际站只返回 kimi.ai，国内站把已登录源放在前面并补齐默认源", () => {
+    expect(consoleOriginsForSite("intl")).toEqual(["https://platform.kimi.ai"]);
+    expect(consoleOriginsForSite("cn", "https://platform.moonshot.cn/")).toEqual([
+      "https://platform.moonshot.cn",
+      "https://platform.kimi.com",
+    ]);
+    expect(consoleOriginsForSite("cn")).toEqual([
+      "https://platform.kimi.com",
+      "https://platform.moonshot.cn",
+    ]);
+  });
+
+  it("月账单按当前上海自然月匹配合计，日账单行能汇总金额", () => {
+    const now = new Date("2026-12-15T08:00:00+08:00");
+    const monthly = parseKimiOrganizationMonthlyBills(
+      {
+        data: {
+          bills: [
+            { month: "2026-12", amount: 1500000 },
+            { month: "2026-11", amount: 900000 },
+          ],
+        },
+      },
+      now,
+    );
+    expect(monthly.fetched).toBe(true);
+    expect(monthly.matched).toBe(true);
+    expect(monthly.totalYuan).toBeCloseTo(15);
+
+    const daily = parseKimiOrganizationDailyBills({
+      code: 0,
+      data: [
+        { date: "2026-12-10", recharge_fee: 200_000, voucher_fee: 0 },
+        { date: "2026-12-11", recharge_fee: 100_000, voucher_fee: 0 },
+      ],
+    });
+    expect(daily.fetched).toBe(true);
+    expect(daily.totalYuan).toBeCloseTo(3);
+    expect(daily.dates).toContain("2026-12-10");
   });
 });
