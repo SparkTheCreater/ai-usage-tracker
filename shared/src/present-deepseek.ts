@@ -13,7 +13,6 @@ import type { DeepSeekBalanceInfo } from "./parsers/deepseek.js";
 
 export const DEEPSEEK_NOT_CONFIGURED_MESSAGE =
   "填写 API Key，或在浏览器登录 platform.deepseek.com";
-export const DEEPSEEK_BALANCE_HINT = "填写 API Key 可同步显示余额";
 export const DEEPSEEK_CONSOLE_EXPIRED_MESSAGE =
   "控制台登录态可能已过期或无效，请打开并刷新 platform.deepseek.com 后再试；如仍失败，可先打开用量页一次";
 export const DEEPSEEK_CONSOLE_FETCH_FAILED_MESSAGE =
@@ -60,25 +59,22 @@ function joinedMessages(messages: string[]): string | undefined {
 }
 
 function balanceCurrency(balance?: DeepSeekBalanceInfo): string {
-  return balance?.currency ?? "CNY";
+  return balance?.currency || "CNY";
 }
 
 function resolveDeepSeekSpend(input: DeepSeekPresentationInput): DeepSeekSpendState {
   const spendValue = input.costFromConsole ? input.cost : undefined;
-  const spendSource = input.spendSource ?? (input.costFromConsole ? "console-session" : undefined);
+  const spendSource = input.spendSource || (input.costFromConsole ? "console-session" : undefined);
   if (spendValue === undefined && input.estimate) {
     return spendStateFromEstimate(input.estimate);
   }
-  if (spendValue === undefined && input.cost !== undefined) {
-    return {
-      spendValue: input.cost,
-      estimated: false,
-      spendSource,
-      status: "ok",
-      messages: [],
-    };
-  }
-  return { spendValue, estimated: false, spendSource, status: "ok", messages: [] };
+  return {
+    spendValue: input.cost,
+    estimated: false,
+    spendSource,
+    status: "ok",
+    messages: [],
+  };
 }
 
 function spendStateFromEstimate(estimate: SpendEstimate): DeepSeekSpendState {
@@ -133,9 +129,6 @@ function appendDeepSeekBalanceWarnings(
     ];
     return { status: degradeIfOk(status), messages };
   }
-  if (!hasBalance && !input.hasApiKey) {
-    messages = [...messages, DEEPSEEK_BALANCE_HINT];
-  }
   return { status, messages };
 }
 
@@ -179,7 +172,7 @@ function buildDeepSeekBalanceMetric(
 }
 
 export function presentDeepSeekUsage(input: DeepSeekPresentationInput): ProviderCard {
-  const now = input.now ?? new Date();
+  const now = input.now || new Date();
 
   if (!input.hasApiKey && !input.hasUserToken) {
     return withUpdatedAt(notConfiguredCard("deepseek", DEEPSEEK_NOT_CONFIGURED_MESSAGE), now);
