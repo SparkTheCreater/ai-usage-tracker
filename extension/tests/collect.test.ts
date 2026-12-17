@@ -27,7 +27,7 @@ function storageArea(initial: Record<string, unknown> = {}) {
 }
 
 describe("汇总采集", () => {
-  it("演示模式直接返回五张示意卡片，不请求网络", async () => {
+  it("演示模式直接返回六张示意卡片，不请求网络", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const snapshot = await collectUsage(now, {
@@ -37,18 +37,19 @@ describe("汇总采集", () => {
       demoMode: true,
       refreshIntervalMinutes: 15,
     });
-    expect(snapshot.cards).toHaveLength(5);
+    expect(snapshot.cards).toHaveLength(6);
     expect(snapshot.cards.map((card) => card.id)).toEqual([
       "deepseek",
       "moonshot",
       "cursor",
       "grok-bot",
+      "antigravity",
       "gemini-web",
     ]);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("非演示模式会采集五家并写回历史缓存，失败时不编造数字", async () => {
+  it("非演示模式会采集六家并写回历史缓存，失败时不编造数字", async () => {
     const local = storageArea();
     vi.stubGlobal("chrome", {
       cookies: { get: vi.fn(async () => undefined) },
@@ -62,12 +63,13 @@ describe("汇总采集", () => {
       demoMode: false,
       refreshIntervalMinutes: 15,
     });
-    expect(snapshot.cards).toHaveLength(5);
+    expect(snapshot.cards).toHaveLength(6);
     expect(snapshot.cards.map((card) => card.id)).toEqual([
       "deepseek",
       "moonshot",
       "cursor",
       "grok-bot",
+      "antigravity",
       "gemini-web",
     ]);
     expect(snapshot.cards.every((card) => card.status === "not-configured" || card.status === "unavailable")).toBe(
@@ -79,15 +81,44 @@ describe("汇总采集", () => {
     expect(local.store.deepseekHistory).toEqual([]);
     expect(local.store.moonshotHistory).toEqual([]);
   });
-});
 
-  it("未传入覆盖配置时从存储加载设置", async () => {
+  it("未传入覆盖配置时从存储加载设置，并在自动配对 Antigravity 时持久化同步 Token", async () => {
     const local = storageArea({ demoMode: true, refreshIntervalMinutes: 15 });
     vi.stubGlobal("chrome", { storage: { local, session: undefined } });
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const snapshot = await collectUsage(now);
     expect(snapshot.demo).toBe(true);
-    expect(snapshot.cards).toHaveLength(5);
+    expect(snapshot.cards).toHaveLength(6);
     expect(fetchMock).not.toHaveBeenCalled();
+
+    const liveLocal = storageArea({ demoMode: false, refreshIntervalMinutes: 15, syncToken: "" });
+    vi.stubGlobal("chrome", {
+      cookies: { get: vi.fn(async () => undefined) },
+      storage: { local: liveLocal, session: undefined },
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.endsWith("/api/pairing")) {
+          return new Response(JSON.stringify({ ok: true, token: "auto-paired-token" }), { status: 200 });
+        }
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            card: {
+              id: "antigravity",
+              title: "Antigravity",
+              status: "ok",
+              metrics: [{ id: "gemini-5h", label: "Gemini 5小时", kind: "progress", percent: 25 }],
+            },
+          }),
+          { status: 200 },
+        );
+      }),
+    );
+    const liveSnapshot = await collectUsage(now);
+    expect(liveSnapshot.cards.find((card) => card.id === "antigravity")?.status).toBe("ok");
+    expect(liveLocal.store.syncToken).toBe("auto-paired-token");
   });
+});

@@ -1,4 +1,4 @@
-/** 五家服务共用的归一化用量快照类型。 */
+/** 六家服务共用的归一化用量快照类型。 */
 
 export const SHANGHAI_TIMEZONE = "Asia/Shanghai" as const;
 export const SHANGHAI_OFFSET_SECONDS = 8 * 60 * 60;
@@ -7,6 +7,7 @@ export const SYNC_PORT = 47891;
 export const SYNC_PATH = "/api/usage";
 export const SYNC_HEALTH_PATH = "/api/health";
 export const SYNC_PAIRING_PATH = "/api/pairing";
+export const SYNC_ANTIGRAVITY_PATH = "/api/antigravity";
 export const SYNC_TOKEN_HEADER = "X-Sync-Token";
 export const SNAPSHOT_VERSION = 1 as const;
 
@@ -17,6 +18,7 @@ export type ProviderId =
   | "moonshot"
   | "cursor"
   | "grok-bot"
+  | "antigravity"
   | "gemini-web";
 
 export const PROVIDER_TITLES: Record<ProviderId, string> = {
@@ -24,6 +26,7 @@ export const PROVIDER_TITLES: Record<ProviderId, string> = {
   moonshot: "Kimi / Moonshot 开放平台",
   cursor: "Cursor 订阅",
   "grok-bot": "Grok Bot",
+  antigravity: "Antigravity",
   "gemini-web": "Gemini Web",
 };
 
@@ -32,6 +35,7 @@ export const PROVIDER_ORDER: ProviderId[] = [
   "moonshot",
   "cursor",
   "grok-bot",
+  "antigravity",
   "gemini-web",
 ];
 

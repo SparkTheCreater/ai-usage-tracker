@@ -20,6 +20,7 @@ export function generateDemoSnapshot(now: Date = new Date()): UsageSnapshot {
   const cursorStart = addDays(now, -18);
   const cursorEnd = addDays(now, 12);
   const grokReset = addDays(now, 3);
+  const antigravityReset = addHours(now, 2);
   const geminiFiveHourReset = addHours(now, 3);
   const geminiWeeklyReset = addDays(now, 4);
 
@@ -98,6 +99,29 @@ export function generateDemoSnapshot(now: Date = new Date()): UsageSnapshot {
             label: "下次重置",
             kind: "datetime",
             text: formatShanghaiDateTime(grokReset),
+          },
+        ],
+        updatedAt: now.toISOString(),
+      }),
+      makeCard("antigravity", {
+        status: "ok",
+        period: {
+          start: addHours(antigravityReset, -5).toISOString(),
+          end: antigravityReset.toISOString(),
+          timeZone: SHANGHAI_TIMEZONE,
+          kind: "quota-window",
+          label: `重置 ${formatShanghaiDateTime(antigravityReset)}`,
+        },
+        metrics: [
+          { id: "gemini-weekly", label: "Gemini 周额度", kind: "progress", percent: 62 },
+          { id: "gemini-5h", label: "Gemini 5小时", kind: "progress", percent: 28 },
+          { id: "3p-weekly", label: "Claude / GPT 周额度", kind: "progress", percent: 19 },
+          { id: "3p-5h", label: "Claude / GPT 5小时", kind: "progress", percent: 12 },
+          {
+            id: "reset",
+            label: "下次重置",
+            kind: "datetime",
+            text: formatShanghaiDateTime(antigravityReset),
           },
         ],
         updatedAt: now.toISOString(),

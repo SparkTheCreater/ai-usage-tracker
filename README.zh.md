@@ -2,9 +2,9 @@
 
 [English](README.md) | 中文
 
-同时查看 DeepSeek、Kimi、Cursor 订阅、Grok Bot 与 Gemini Web 的用量，并把同一份结果放到本机桌面小组件上。
+同时查看 DeepSeek、Kimi、Cursor 订阅、Grok Bot、Antigravity 与 Gemini Web 的用量，并把同一份结果放到本机桌面小组件上。
 
-浏览器插件负责采集，桌面小组件负责常驻展示。两端只通过本机回环地址交换已经脱敏的用量快照，不会传输 API Key、Cookie 或登录凭证。五家服务使用各自独立的计费周期，界面上不会把它们混成同一个「本月」。
+浏览器插件负责采集，桌面小组件负责常驻展示，并协助通过本机 `agy` CLI 读取 Antigravity 用量。两端只通过本机回环地址交换已经脱敏的用量快照，不会传输 API Key、Cookie 或登录凭证。六家服务使用各自独立的计费或额度周期，界面上不会把它们混成同一个「本月」。
 
 浏览器插件弹窗：
 
@@ -21,9 +21,10 @@
 ## 功能
 
 - Chrome / Edge Manifest V3 浏览器插件，以及轻量无边框的 Electron 桌面小组件。
-- 同时追踪 DeepSeek、Kimi / Moonshot 开放平台、Cursor 订阅、Grok Bot 与 Gemini Web，各家周期互不混用。
+- 同时追踪 DeepSeek、Kimi / Moonshot 开放平台、Cursor 订阅、Grok Bot、Antigravity 与 Gemini Web，各家周期互不混用。
 - DeepSeek 和 Kimi 可通过已登录的控制台会话读取；API Key 可选，用于更稳定地显示余额。
 - Cursor 和 Grok Bot 复用同一浏览器里的 `cursor.com` 登录 Cookie。
+- Antigravity 通过运行中的本机桌面小组件调用官方 `agy usage --json` 读取各模型池额度，无需填写额外密钥。
 - Gemini Web 复用同一浏览器里的 `gemini.google.com` 登录 Cookie，展示 5 小时滚动额度与本周额度。
 - 小组件监听 `127.0.0.1:47891`。同一台电脑上的插件会自动配对，同步 Token 只作为手动备选。
 - 打开演示模式即可生成贴近真实数据的模拟快照，并同步到桌面小组件。
@@ -67,7 +68,7 @@ ai-usage-tracker/
   desktop-widget/    Electron 轻量无边框桌面小组件
 ```
 
-## 五家数据怎么算
+## 六家数据怎么算
 
 | 服务 | 周期 | 如何取值 | 降级策略 |
 | --- | --- | --- | --- |
@@ -75,6 +76,7 @@ ai-usage-tracker/
 | Kimi / Moonshot 开放平台 | 北京时间自然月 | 已登录 `platform.kimi.com` 或 `platform.moonshot.cn`（国际站为 `platform.kimi.ai`）即可读取余额和本月花费。API Key 可选，用于更稳定地显示余额。以 `sk-admin-` 开头的企业认证 Admin Key 还可拉取官方日账单（1 元 = 100,000 单位） | 既没有 Key 也未登录控制台时，提示先打开并登录开放平台控制台。个人普通 Key 没有官方月消费接口，本月花费仍优先走控制台会话。未登录且只有官方余额时，用每日余额快照估算花费 |
 | Cursor 订阅 | 你的订阅周期（不是自然月） | 复用 `cursor.com` 登录 Cookie，展示周期起止、Included（Cursor）与 Others（第三方）两条进度条，以及 On-Demand 按需计费。卡片底部可展开脱敏诊断信息 | 未登录或字段缺失时显示说明，不把 Cursor 的月度双池和 Grok Bot 混在一起。0% 也会正常渲染 |
 | Grok Bot | 独立的周额度周期 | 复用同一套 `cursor.com` 登录态，读取本周已用比例和下次重置时间（按北京时间显示） | 非官方接口。失败或字段为空时，提示到「Grok Bot 设置 → Usage & billing」（或 [cursor.com/dashboard](https://cursor.com/dashboard)）查看，绝不编造数字 |
+| Antigravity | 独立的 5 小时与周额度窗口 | 本机桌面小组件调用 `agy usage --json`，通过受 `X-Sync-Token` 保护的 `127.0.0.1:47891/api/antigravity` 返回归一化卡片，展示 Gemini 与 Claude / GPT 的周额度、5 小时已用进度及下次重置时间（北京时间） | 未启动桌面小组件、未安装 `agy` 或尚未登录时给出明确提示，绝不编造数字 |
 | Gemini Web | 5 小时滚动窗口 + 每周额度周期 | 复用同一浏览器里的 `gemini.google.com` 登录态，读取 5 小时额度与本周额度比例及下次重置时间（按北京时间显示）；多 Google 账号时自动探测 `/u/0`–`/u/3`，也可在设置里指定账号序号 `/u/N` | 非官方网页接口。未登录、触发人机验证或接口变更时提示打开 [gemini.google.com/usage](https://gemini.google.com/usage) 查看，绝不编造数字 |
 
 补充说明：
@@ -83,6 +85,7 @@ ai-usage-tracker/
 - DeepSeek 不必先填 API Key：至少打开并登录一次 [platform.deepseek.com](https://platform.deepseek.com)，插件会读取控制台会话中的余额和本月花费。
 - Kimi 开放平台不必先填 API Key：至少打开并登录一次 [platform.kimi.com](https://platform.kimi.com) 或 [platform.moonshot.cn](https://platform.moonshot.cn)（国际站为 [platform.kimi.ai](https://platform.kimi.ai)）。
 - Cursor 和 Grok Bot 需要在**同一个浏览器**里登录 [cursor.com](https://cursor.com)。
+- Antigravity 需要本机正在运行桌面小组件，且已安装并登录 `agy` CLI。
 - Gemini Web 需要在**同一个浏览器**里登录 [gemini.google.com/usage](https://gemini.google.com/usage)；如果登录了多个 Google 账号，可在设置中指定对应的 `/u/N` 账号序号。
 
 ## 安全约定
@@ -122,6 +125,9 @@ npm start -w @ai-usage-tracker/desktop-widget
 
 **Cursor 或 Grok Bot 显示暂不可用**  
 在安装了本插件的浏览器中登录 `cursor.com` 后重试。Grok Bot 使用非官方接口，若接口变更，请以客户端设置页或 Dashboard 为准。
+
+**Antigravity 显示暂不可用或未登录**  
+确认本机桌面小组件正在运行，并在终端确认 `agy usage --json` 能正常返回结果。若 `agy` 安装在自定义路径，可通过环境变量 `AI_USAGE_TRACKER_AGY_BIN` 指定。
 
 **Gemini Web 显示暂不可用或未显示额度**  
 在安装了本插件的浏览器中打开并登录 [gemini.google.com/usage](https://gemini.google.com/usage) 后刷新。如果浏览器登录了多个 Google 账号，可在插件设置中填入 URL 中的 `/u/N` 账号序号（0–9）。Gemini Web 使用非官方网页接口，若触发 Google 验证或接口变更，请先打开用量页确认。
