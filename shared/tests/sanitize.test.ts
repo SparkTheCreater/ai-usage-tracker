@@ -52,7 +52,7 @@ describe("快照脱敏与校验", () => {
     ).toBeNull();
   });
 
-  it("演示快照包含六家卡片且标记为 demo", () => {
+  it("演示快照包含七家卡片且标记为 demo", () => {
     const demo = generateDemoSnapshot(new Date("2026-12-01T08:00:00.000Z"));
     expect(demo.demo).toBe(true);
     expect(demo.cards.map((card) => card.id)).toEqual([
@@ -62,6 +62,7 @@ describe("快照脱敏与校验", () => {
       "grok-bot",
       "antigravity",
       "gemini-web",
+      "notebooklm",
     ]);
     expect(sanitizeUsageSnapshot(demo)?.demo).toBe(true);
   });

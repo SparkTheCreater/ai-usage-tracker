@@ -17,7 +17,7 @@
 html, body {
   margin: 0;
   width: 340px;
-  height: 551px;
+  height: 630px;
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
@@ -26,7 +26,8 @@ html, body {
 
 .app {
   width: 340px;
-  height: 551px;
+  height: 630px;
+  max-height: 100vh;
   padding: 6px 8px 6px;
   display: flex;
   flex-direction: column;
@@ -94,7 +95,8 @@ h1 {
   min-height: 0;
   background: var(--card);
   border-radius: 14px;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
 }

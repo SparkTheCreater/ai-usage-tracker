@@ -2,7 +2,7 @@
 
 English | [中文](README.zh.md)
 
-See DeepSeek, Kimi, Cursor, Grok Bot, Antigravity, and Gemini Web usage in one place, and keep the same numbers on a desktop widget.
+See DeepSeek, Kimi, Cursor, Grok Bot, Antigravity, Gemini Web, and NotebookLM usage in one place, and keep the same numbers on a desktop widget.
 
 The browser extension collects the data. The Electron widget stays on the desktop. They exchange only a sanitized usage snapshot over the loopback address. API keys, cookies, and login credentials are never sent. Each service keeps its own billing period; the UI does not merge them into one "this month".
 
@@ -21,11 +21,12 @@ Desktop widget:
 ## Features
 
 - Chrome / Edge Manifest V3 extension plus a lightweight, borderless Electron widget.
-- Tracks DeepSeek, the Kimi / Moonshot open platform, a Cursor subscription, Grok Bot, Antigravity, and Gemini Web, each with its own period.
+- Tracks DeepSeek, the Kimi / Moonshot open platform, a Cursor subscription, Grok Bot, Antigravity, Gemini Web, and NotebookLM, each with its own period.
 - DeepSeek and Kimi can be read from a logged-in console session. An API key is optional, and is used for a more stable balance.
 - Cursor and Grok Bot reuse the `cursor.com` login cookie in the same browser.
 - Antigravity reads local quota usage through the desktop widget via the official `agy usage --json` CLI, with no extra API key required.
 - Gemini Web reuses the `gemini.google.com` login cookie in the same browser to show 5-hour rolling and weekly quota progress.
+- NotebookLM reuses your Google login session on `notebooklm.google.com` (or `notebook.google.com`) in the same browser.
 - The widget listens on `127.0.0.1:47891`. On the same machine the extension pairs automatically; a sync token is only a manual fallback.
 - Demo mode can generate a realistic snapshot and push it to the widget.
 
@@ -78,6 +79,7 @@ ai-usage-tracker/
 | Grok Bot | Its own weekly quota cycle | Reuses the same `cursor.com` session, and reads this week's used percent and the next reset time (shown in Beijing time). | Unofficial API. On failure or empty fields, the UI points you to "Grok Bot settings → Usage & billing" (or [cursor.com/dashboard](https://cursor.com/dashboard)). It never invents a number. |
 | Antigravity | Rolling 5-hour and weekly quota windows | The desktop widget runs `agy usage --json` locally and exposes only the normalized card over `127.0.0.1:47891/api/antigravity` (`X-Sync-Token` protected). Shows Gemini and Claude / GPT 5-hour and weekly usage bars plus the next reset time in Beijing time. | If the desktop widget is not running, or `agy` is not installed or signed in, the UI explains what is needed and never invents a number. |
 | Gemini Web | 5-hour rolling window + weekly quota cycle | Reuses the `gemini.google.com` session in the same browser to read the 5-hour and weekly quota percentages and next reset time (shown in Beijing time). Automatically probes `/u/0`–`/u/3` or uses an optional `/u/N` account index from Settings. | Unofficial web endpoint. On sign-out, verification challenge, or schema drift, the UI points you to [gemini.google.com/usage](https://gemini.google.com/usage) and never invents a number. |
+| NotebookLM | Independent 5-hour rolling and weekly quota windows | Reuses your Google session on `notebook.google.com` / `notebooklm.google.com` to read live compute usage (5-hour and weekly used percentages plus next reset time). | Unofficial API. If compute metering is not enabled on the account, falls back to notebook capacity (created notebooks / account limit). Never invents numbers when signed out or unavailable. |
 
 Notes:
 
@@ -87,6 +89,7 @@ Notes:
 - Cursor and Grok Bot need you to be signed in to [cursor.com](https://cursor.com) in the **same browser**.
 - Antigravity requires the desktop widget to be running locally and the Antigravity CLI (`agy`) to be installed and signed in.
 - Gemini Web needs you to be signed in to [gemini.google.com/usage](https://gemini.google.com/usage) in the **same browser**; if you use multiple Google accounts, you can optionally specify the `/u/N` account index in Settings.
+- NotebookLM needs you to be signed in to [notebooklm.google.com](https://notebooklm.google.com) (or [notebook.google.com](https://notebook.google.com)) in the **same browser**.
 
 ## Security
 
@@ -126,10 +129,10 @@ Sign in at `platform.kimi.com` or `platform.moonshot.cn` (international: `platfo
 **Cursor or Grok Bot shows as unavailable**  
 Sign in to `cursor.com` in the same browser and try again. Grok Bot uses an unofficial API; if that API changes, trust the client settings page or the dashboard.
 
-**Antigravity shows as unavailable or not logged in**  
+**Antigravity shows as unavailable or not logged in**
 Make sure the desktop widget is running on the same machine, and verify `agy usage --json` succeeds in your terminal. You can also set `AI_USAGE_TRACKER_AGY_BIN` if `agy` is installed in a custom path.
 
-**Gemini Web shows as unavailable**  
+**Gemini Web shows as unavailable**
 Open and sign in to [gemini.google.com/usage](https://gemini.google.com/usage) in the same browser and refresh. If multiple Google accounts are signed in, set the `/u/N` account index (0–9) in extension Settings. Gemini Web uses an unofficial web endpoint; if Google prompts for verification or changes the response shape, check the usage page directly.
 
 **Port 47891 is already in use**  

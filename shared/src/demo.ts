@@ -23,6 +23,7 @@ export function generateDemoSnapshot(now: Date = new Date()): UsageSnapshot {
   const antigravityReset = addHours(now, 2);
   const geminiFiveHourReset = addHours(now, 3);
   const geminiWeeklyReset = addDays(now, 4);
+  const notebookReset = addHours(now, 3);
 
   return {
     version: SNAPSHOT_VERSION,
@@ -157,6 +158,28 @@ export function generateDemoSnapshot(now: Date = new Date()): UsageSnapshot {
             label: "下次重置",
             kind: "datetime",
             text: formatShanghaiDateTime(geminiFiveHourReset),
+          },
+        ],
+        updatedAt: now.toISOString(),
+      }),
+      makeCard("notebooklm", {
+        status: "ok",
+        unofficial: true,
+        period: {
+          start: addHours(notebookReset, -5).toISOString(),
+          end: notebookReset.toISOString(),
+          timeZone: SHANGHAI_TIMEZONE,
+          kind: "rolling-quota",
+          label: `重置 ${formatShanghaiDateTime(notebookReset)}`,
+        },
+        metrics: [
+          { id: "rolling-quota", label: "5小时额度", kind: "progress", percent: 28 },
+          { id: "weekly-quota", label: "本周额度", kind: "progress", percent: 9 },
+          {
+            id: "reset",
+            label: "下次重置",
+            kind: "datetime",
+            text: formatShanghaiDateTime(notebookReset),
           },
         ],
         updatedAt: now.toISOString(),

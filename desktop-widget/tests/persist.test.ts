@@ -30,9 +30,9 @@ describe("本地持久化", () => {
     await store.saveSnapshot(snapshot);
     const loaded = await store.loadSnapshot();
     expect(loaded?.generatedAt).toBe(snapshot.generatedAt);
-    expect(loaded?.cards).toHaveLength(6);
+    expect(loaded?.cards).toHaveLength(7);
     expect(loaded?.cards.map((card) => card.id)).toEqual(
-      expect.arrayContaining(["antigravity", "gemini-web"]),
+      expect.arrayContaining(["antigravity", "gemini-web", "notebooklm"]),
     );
   });
 
