@@ -1,4 +1,8 @@
-import { normalizeGeminiAccountIndex } from "@ai-usage-tracker/shared";
+import {
+  normalizeGeminiAccountIndex,
+  PROVIDER_ORDER,
+  type ProviderId,
+} from "@ai-usage-tracker/shared";
 import { loadSettings, normalizeRefreshInterval, saveSettings } from "../storage.js";
 import { fetchWidgetPairingToken } from "../sync.js";
 
@@ -15,6 +19,28 @@ const refreshIntervalMinutes = document.getElementById(
   "refreshIntervalMinutes",
 ) as HTMLSelectElement;
 
+function providerCheckbox(id: ProviderId): HTMLInputElement | null {
+  return document.getElementById(`provider-${id}`) as HTMLInputElement | null;
+}
+
+function setProviderCheckboxes(enabledProviders: ProviderId[]): void {
+  const selected = new Set(enabledProviders);
+  for (const id of PROVIDER_ORDER) {
+    const checkbox = providerCheckbox(id);
+    if (checkbox) {
+      checkbox.checked = selected.has(id);
+    }
+  }
+}
+
+function readSelectedProviders(): ProviderId[] {
+  const checkboxes = PROVIDER_ORDER.map((id) => ({ id, el: providerCheckbox(id) }));
+  if (checkboxes.every(({ el }) => el === null)) {
+    return [...PROVIDER_ORDER];
+  }
+  return checkboxes.filter(({ el }) => Boolean(el?.checked)).map(({ id }) => id);
+}
+
 async function hydrate(): Promise<void> {
   const settings = await loadSettings();
   deepseekApiKey.value = settings.deepseekApiKey;
@@ -25,6 +51,7 @@ async function hydrate(): Promise<void> {
   demoMode.checked = settings.demoMode;
   syncToken.value = settings.syncToken;
   refreshIntervalMinutes.value = String(settings.refreshIntervalMinutes);
+  setProviderCheckboxes(settings.enabledProviders);
 
   if (!settings.syncToken.trim()) {
     const pairing = await fetchWidgetPairingToken();
@@ -38,6 +65,11 @@ async function hydrate(): Promise<void> {
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();
+  const enabledProviders = readSelectedProviders();
+  if (enabledProviders.length === 0) {
+    statusEl.textContent = "请至少选择一个要展示的 AI 工具。";
+    return;
+  }
   statusEl.textContent = "正在保存…";
   const settings = {
     deepseekApiKey: deepseekApiKey.value.trim(),
@@ -46,6 +78,7 @@ form.addEventListener("submit", (event) => {
     demoMode: demoMode.checked,
     syncToken: syncToken.value.trim(),
     refreshIntervalMinutes: normalizeRefreshInterval(refreshIntervalMinutes.value),
+    enabledProviders,
   };
   if (geminiAccountIndex) {
     geminiAccountIndex.value = settings.geminiAccountIndex;
@@ -53,6 +86,7 @@ form.addEventListener("submit", (event) => {
   void (async () => {
     await saveSettings(settings);
     await chrome.runtime.sendMessage({ type: "SETTINGS_UPDATED", settings });
+    await loadDiagnostics();
     statusEl.textContent = "已保存，并开始刷新用量。";
   })().catch((error: unknown) => {
     statusEl.textContent = error instanceof Error ? error.message : "保存失败";

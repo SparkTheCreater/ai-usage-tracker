@@ -9,7 +9,7 @@ The browser extension collects the data. The Electron widget stays on the deskto
 Browser extension popup:
 
 <p align="center">
-  <img src="docs/extension-popup.png" alt="Chrome / Edge extension popup showing usage for DeepSeek, Kimi, Cursor, and Grok Bot">
+  <img src="docs/extension-popup.png" alt="Chrome / Edge extension popup showing usage for DeepSeek, Kimi, Cursor, Grok Bot, Antigravity, Gemini Web, and NotebookLM">
 </p>
 
 Desktop widget:
@@ -22,6 +22,7 @@ Desktop widget:
 
 - Chrome / Edge Manifest V3 extension plus a lightweight, borderless Electron widget.
 - Tracks DeepSeek, the Kimi / Moonshot open platform, a Cursor subscription, Grok Bot, Antigravity, Gemini Web, and NotebookLM, each with its own period.
+- Configurable provider visibility: choose which of the seven AI tools to collect and display in the extension settings (synced to the desktop widget, with optional local filtering in the widget tray menu).
 - DeepSeek and Kimi can be read from a logged-in console session. An API key is optional, and is used for a more stable balance.
 - Cursor and Grok Bot reuse the `cursor.com` login cookie in the same browser.
 - Antigravity reads local quota usage through the desktop widget via the official `agy usage --json` CLI, with no extra API key required.

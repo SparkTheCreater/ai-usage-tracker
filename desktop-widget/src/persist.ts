@@ -1,7 +1,9 @@
 import { access, copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
+  parseOptionalEnabledProviders,
   sanitizeUsageSnapshot,
+  type ProviderId,
   type UsageSnapshot,
 } from "@ai-usage-tracker/shared";
 import { generateSyncToken } from "./token.js";
@@ -18,6 +20,7 @@ export interface WidgetConfig {
   opacity: number;
   alwaysOnTop: boolean;
   pinToDesktop: boolean;
+  enabledProviders?: ProviderId[];
   windowBounds?: WindowBounds;
 }
 
@@ -45,9 +48,12 @@ async function readJson(path: string): Promise<unknown | undefined> {
   }
 }
 
+let tempFileCounter = 0;
+
 async function writeJsonAtomic(path: string, value: unknown): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
-  const tempPath = `${path}.${process.pid}.tmp`;
+  tempFileCounter += 1;
+  const tempPath = `${path}.${process.pid}.${tempFileCounter}.tmp`;
   await writeFile(tempPath, `${JSON.stringify(value, null, 2)}\n`, "utf8");
   await rename(tempPath, path);
 }
@@ -125,11 +131,13 @@ function readWindowBounds(bounds: unknown): WindowBounds | undefined {
 
 export function normalizeConfig(raw: unknown, fallbackToken?: string): WidgetConfig {
   const source = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const enabledProviders = parseOptionalEnabledProviders(source.enabledProviders);
   return {
     syncToken: readSyncToken(source, fallbackToken),
     opacity: clampOpacity(Number(source.opacity)),
     alwaysOnTop: source.alwaysOnTop !== false && source.pinToDesktop !== true,
     pinToDesktop: source.pinToDesktop === true,
+    ...(enabledProviders ? { enabledProviders } : {}),
     windowBounds: readWindowBounds(source.windowBounds),
   };
 }
@@ -137,6 +145,20 @@ export function normalizeConfig(raw: unknown, fallbackToken?: string): WidgetCon
 export function createWidgetStore(userDataDir: string) {
   const configPath = join(userDataDir, WIDGET_CONFIG_FILE);
   const snapshotPath = join(userDataDir, WIDGET_SNAPSHOT_FILE);
+  let configWrite = Promise.resolve();
+  let snapshotWrite = Promise.resolve();
+
+  const enqueueConfigWrite = (task: () => Promise<void>): Promise<void> => {
+    const next = configWrite.then(task);
+    configWrite = next.catch(() => undefined);
+    return next;
+  };
+
+  const enqueueSnapshotWrite = (task: () => Promise<void>): Promise<void> => {
+    const next = snapshotWrite.then(task);
+    snapshotWrite = next.catch(() => undefined);
+    return next;
+  };
 
   return {
     configPath,
@@ -145,12 +167,12 @@ export function createWidgetStore(userDataDir: string) {
       const raw = await readJson(configPath);
       const config = normalizeConfig(raw);
       if (!raw) {
-        await writeJsonAtomic(configPath, config);
+        await enqueueConfigWrite(() => writeJsonAtomic(configPath, config));
       }
       return config;
     },
     async saveConfig(config: WidgetConfig): Promise<void> {
-      await writeJsonAtomic(configPath, config);
+      await enqueueConfigWrite(() => writeJsonAtomic(configPath, config));
     },
     async loadSnapshot(): Promise<UsageSnapshot | null> {
       try {
@@ -166,7 +188,7 @@ export function createWidgetStore(userDataDir: string) {
       if (!sanitized) {
         throw new Error("快照校验失败，拒绝写入本地缓存");
       }
-      await writeJsonAtomic(snapshotPath, sanitized);
+      await enqueueSnapshotWrite(() => writeJsonAtomic(snapshotPath, sanitized));
     },
   };
 }

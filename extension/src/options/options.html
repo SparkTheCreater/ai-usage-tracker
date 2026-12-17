@@ -31,6 +31,41 @@
           </label>
           <p class="hint">可选。无需 API Key，在本浏览器登录 gemini.google.com/usage 即可读取 5 小时与每周额度。</p>
 
+          <fieldset class="provider-group">
+            <legend>展示的 AI 工具</legend>
+            <div class="provider-list">
+              <label class="row provider-item">
+                <input id="provider-deepseek" type="checkbox" value="deepseek" />
+                DeepSeek
+              </label>
+              <label class="row provider-item">
+                <input id="provider-moonshot" type="checkbox" value="moonshot" />
+                Kimi / Moonshot 开放平台
+              </label>
+              <label class="row provider-item">
+                <input id="provider-cursor" type="checkbox" value="cursor" />
+                Cursor 订阅
+              </label>
+              <label class="row provider-item">
+                <input id="provider-grok-bot" type="checkbox" value="grok-bot" />
+                Grok Bot
+              </label>
+              <label class="row provider-item">
+                <input id="provider-antigravity" type="checkbox" value="antigravity" />
+                Antigravity
+              </label>
+              <label class="row provider-item">
+                <input id="provider-gemini-web" type="checkbox" value="gemini-web" />
+                Gemini Web
+              </label>
+              <label class="row provider-item">
+                <input id="provider-notebooklm" type="checkbox" value="notebooklm" />
+                NotebookLM
+              </label>
+            </div>
+            <p class="hint">自定义选择在插件弹窗和桌面小组件中展示的 AI 工具类型（至少选择一项）。</p>
+          </fieldset>
+
           <label class="row">
             <input id="demoMode" type="checkbox" />
             启用演示模式

@@ -56,12 +56,23 @@ describe("插件存储", () => {
     expect(settings.syncToken).toBe("");
     expect(settings.demoMode).toBe(false);
     expect(settings.refreshIntervalMinutes).toBe(30);
+    expect(settings.enabledProviders).toEqual([
+      "deepseek",
+      "moonshot",
+      "cursor",
+      "grok-bot",
+      "antigravity",
+      "gemini-web",
+      "notebooklm",
+    ]);
   });
 
   it("非法刷新间隔回退为 15，保存时只写入规范化后的字段", async () => {
-    const local = area({ refreshIntervalMinutes: 999 });
+    const local = area({ refreshIntervalMinutes: 999, enabledProviders: ["cursor", "bad", "deepseek"] });
     vi.stubGlobal("chrome", { storage: { local, session: undefined } });
-    expect((await loadSettings()).refreshIntervalMinutes).toBe(15);
+    const loaded = await loadSettings();
+    expect(loaded.refreshIntervalMinutes).toBe(15);
+    expect(loaded.enabledProviders).toEqual(["deepseek", "cursor"]);
     await saveSettings({
       deepseekApiKey: "a",
       moonshotApiKey: "b",
@@ -69,6 +80,7 @@ describe("插件存储", () => {
       syncToken: "t",
       demoMode: true,
       refreshIntervalMinutes: 999,
+      enabledProviders: ["grok-bot", "deepseek"],
     });
     expect(local.store).toMatchObject({
       deepseekApiKey: "a",
@@ -77,6 +89,7 @@ describe("插件存储", () => {
       syncToken: "t",
       demoMode: true,
       refreshIntervalMinutes: 15,
+      enabledProviders: ["deepseek", "grok-bot"],
     });
   });
 

@@ -22,6 +22,7 @@ describe("预加载桥", () => {
     const api = exposeInMainWorld.mock.calls[0]?.[1] as {
       getState: () => Promise<unknown>;
       setOpacity: (value: number) => Promise<unknown>;
+      setEnabledProviders: (providers: string[] | null) => Promise<unknown>;
       toggleAlwaysOnTop: () => Promise<unknown>;
       togglePinToDesktop: () => Promise<unknown>;
       hide: () => Promise<unknown>;
@@ -29,11 +30,13 @@ describe("预加载桥", () => {
     };
     await api.getState();
     await api.setOpacity(0.5);
+    await api.setEnabledProviders(["deepseek", "cursor"]);
     await api.toggleAlwaysOnTop();
     await api.togglePinToDesktop();
     await api.hide();
     expect(invoke).toHaveBeenCalledWith("widget:get-state");
     expect(invoke).toHaveBeenCalledWith("widget:set-opacity", 0.5);
+    expect(invoke).toHaveBeenCalledWith("widget:set-enabled-providers", ["deepseek", "cursor"]);
     expect(invoke).toHaveBeenCalledWith("widget:toggle-always-on-top");
     expect(invoke).toHaveBeenCalledWith("widget:toggle-pin-to-desktop");
     expect(invoke).toHaveBeenCalledWith("widget:hide");

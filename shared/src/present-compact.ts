@@ -1,7 +1,13 @@
 import { makeCard } from "./cards.js";
 import { formatCurrency, formatPercent } from "./format.js";
 import { formatShanghaiMonthDay, getShanghaiDateTime } from "./periods.js";
-import { PROVIDER_ORDER, type BillingPeriod, type ProviderCard, type ProviderId, type UsageMetric } from "./types.js";
+import {
+  normalizeEnabledProviders,
+  type BillingPeriod,
+  type ProviderCard,
+  type ProviderId,
+  type UsageMetric,
+} from "./types.js";
 
 /** 插件弹窗固定尺寸：刚好容纳顶部工具栏与七家紧凑模块，无纵向滚动。 */
 export const POPUP_WIDTH_PX = 340;
@@ -10,6 +16,26 @@ export const POPUP_HEIGHT_PX = 630;
 /** 桌面小组件窗口尺寸（含 8px 透明边距），内部不可滚动。 */
 export const WIDGET_WINDOW_WIDTH_PX = 356;
 export const WIDGET_WINDOW_HEIGHT_PX = 646;
+
+const WIDGET_CHROME_HEIGHT_PX = 61;
+const PROVIDER_ROW_HEIGHT_PX: Record<ProviderId, number> = {
+  deepseek: 64,
+  moonshot: 64,
+  cursor: 114,
+  "grok-bot": 54,
+  antigravity: 128,
+  "gemini-web": 79,
+  notebooklm: 82,
+};
+
+/** 根据展示的工具列表计算桌面小组件窗口高度；全部展示时与默认 646px 一致。 */
+export function computeWidgetWindowHeight(enabledProviders?: ProviderId[]): number {
+  const providers = normalizeEnabledProviders(enabledProviders);
+  return providers.reduce(
+    (total, id) => total + PROVIDER_ROW_HEIGHT_PX[id],
+    WIDGET_CHROME_HEIGHT_PX,
+  );
+}
 
 export function formatCompactDate(date: Date): string {
   return formatShanghaiMonthDay(date, "/");
@@ -171,14 +197,21 @@ export function compactPlaceholderCard(id: ProviderId): ProviderCard {
   return makeCard(id, { status: "unavailable", metrics: [] });
 }
 
-export function ensureCompactSheetCards(cards: ProviderCard[] | undefined | null): ProviderCard[] {
+export function ensureCompactSheetCards(
+  cards: ProviderCard[] | undefined | null,
+  enabledProviders?: ProviderId[],
+): ProviderCard[] {
+  const order = normalizeEnabledProviders(enabledProviders);
   const byId = new Map((cards || []).map((card) => [card.id, card]));
-  return PROVIDER_ORDER.map((id) => byId.get(id) || compactPlaceholderCard(id));
+  return order.map((id) => byId.get(id) || compactPlaceholderCard(id));
 }
 
-/** 生成七家服务共用的紧凑列表 HTML，供弹窗与桌面小组件使用。 */
-export function renderCompactSheetHtml(cards: ProviderCard[] | undefined | null): string {
-  return ensureCompactSheetCards(cards)
+/** 生成已启用服务的紧凑列表 HTML，供弹窗与桌面小组件使用。 */
+export function renderCompactSheetHtml(
+  cards: ProviderCard[] | undefined | null,
+  enabledProviders?: ProviderId[],
+): string {
+  return ensureCompactSheetCards(cards, enabledProviders)
     .map((card) => {
       const visible = card.metrics.filter(isCompactVisibleMetric);
       const amounts = visible.filter(

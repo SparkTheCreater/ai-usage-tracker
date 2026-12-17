@@ -1,6 +1,9 @@
 import {
   generateDemoSnapshot,
+  normalizeEnabledProviders,
   SNAPSHOT_VERSION,
+  type ProviderCard,
+  type ProviderId,
   type UsageSnapshot,
 } from "@ai-usage-tracker/shared";
 import {
@@ -26,51 +29,77 @@ export async function collectUsage(
   settingsOverride?: ExtensionSettings,
 ): Promise<UsageSnapshot> {
   const settings = settingsOverride || (await loadSettings());
+  const enabledProviders = normalizeEnabledProviders(settings.enabledProviders);
   if (settings.demoMode) {
-    return generateDemoSnapshot(now);
+    return generateDemoSnapshot(now, enabledProviders);
   }
 
+  const enabled = new Set<ProviderId>(enabledProviders);
   const cache = await loadCache();
-  const kimiSession = await loadKimiConsoleSession();
+  const kimiSession = enabled.has("moonshot") ? await loadKimiConsoleSession() : undefined;
   const [deepseek, moonshot, cursor, grok, antigravity, geminiWeb, notebooklm] = await Promise.all([
-    collectDeepSeek({
-      apiKey: settings.deepseekApiKey,
-      history: cache.deepseekHistory,
-      now,
-    }),
-    collectMoonshot({
-      apiKey: settings.moonshotApiKey,
-      history: cache.moonshotHistory,
-      now,
-      session: kimiSession,
-    }),
-    collectCursor(now),
-    collectGrokBot(now),
-    collectAntigravity({
-      syncToken: settings.syncToken,
-      now,
-      onSyncToken: settingsOverride
-        ? undefined
-        : async (token) => {
-            const latest = await loadSettings();
-            await saveSettings({ ...latest, syncToken: token });
-          },
-    }),
-    collectGeminiWeb({
-      accountIndex: settings.geminiAccountIndex,
-      now,
-    }),
-    collectNotebookLM(now),
+    enabled.has("deepseek")
+      ? collectDeepSeek({
+          apiKey: settings.deepseekApiKey,
+          history: cache.deepseekHistory,
+          now,
+        })
+      : Promise.resolve(undefined),
+    enabled.has("moonshot")
+      ? collectMoonshot({
+          apiKey: settings.moonshotApiKey,
+          history: cache.moonshotHistory,
+          now,
+          session: kimiSession,
+        })
+      : Promise.resolve(undefined),
+    enabled.has("cursor") ? collectCursor(now) : Promise.resolve(undefined),
+    enabled.has("grok-bot") ? collectGrokBot(now) : Promise.resolve(undefined),
+    enabled.has("antigravity")
+      ? collectAntigravity({
+          syncToken: settings.syncToken,
+          now,
+          onSyncToken: settingsOverride
+            ? undefined
+            : async (token) => {
+                const latest = await loadSettings();
+                await saveSettings({ ...latest, syncToken: token });
+              },
+        })
+      : Promise.resolve(undefined),
+    enabled.has("gemini-web")
+      ? collectGeminiWeb({
+          accountIndex: settings.geminiAccountIndex,
+          now,
+        })
+      : Promise.resolve(undefined),
+    enabled.has("notebooklm") ? collectNotebookLM(now) : Promise.resolve(undefined),
   ]);
 
-  await saveCache({
-    deepseekHistory: deepseek.history,
-    moonshotHistory: moonshot.history,
-  });
+  if (deepseek || moonshot) {
+    await saveCache({
+      ...(deepseek ? { deepseekHistory: deepseek.history } : {}),
+      ...(moonshot ? { moonshotHistory: moonshot.history } : {}),
+    });
+  }
+
+  const byId: Partial<Record<ProviderId, ProviderCard>> = {
+    deepseek: deepseek?.card,
+    moonshot: moonshot?.card,
+    cursor,
+    "grok-bot": grok,
+    antigravity,
+    "gemini-web": geminiWeb,
+    notebooklm,
+  };
+  const cards = enabledProviders
+    .map((id) => byId[id])
+    .filter((card): card is ProviderCard => Boolean(card));
 
   return {
     version: SNAPSHOT_VERSION,
     generatedAt: now.toISOString(),
-    cards: [deepseek.card, moonshot.card, cursor, grok, antigravity, geminiWeb, notebooklm],
+    enabledProviders,
+    cards,
   };
 }

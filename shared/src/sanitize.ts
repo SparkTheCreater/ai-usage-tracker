@@ -1,5 +1,6 @@
 import {
   isProviderId,
+  parseOptionalEnabledProviders,
   PROVIDER_ORDER,
   SNAPSHOT_VERSION,
   type ProviderCard,
@@ -90,13 +91,16 @@ export function sanitizeUsageSnapshot(value: unknown): UsageSnapshot | null {
   if (!isUsageSnapshot(stripped)) {
     return null;
   }
-  const cards = stripped.cards.filter((card) =>
-    (PROVIDER_ORDER as string[]).includes(card.id),
-  ) as ProviderCard[];
+  const enabledProviders = parseOptionalEnabledProviders(
+    (stripped as { enabledProviders?: unknown }).enabledProviders,
+  );
+  const allowed = new Set<string>(enabledProviders ?? PROVIDER_ORDER);
+  const cards = stripped.cards.filter((card) => allowed.has(card.id)) as ProviderCard[];
   return {
     version: SNAPSHOT_VERSION,
     generatedAt: stripped.generatedAt,
     demo: stripped.demo === true ? true : undefined,
+    ...(enabledProviders ? { enabledProviders } : {}),
     cards,
   };
 }

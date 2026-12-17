@@ -9,7 +9,7 @@
 浏览器插件弹窗：
 
 <p align="center">
-  <img src="docs/extension-popup.png" alt="Chrome / Edge 插件弹窗，展示 DeepSeek、Kimi、Cursor 与 Grok Bot 用量">
+  <img src="docs/extension-popup.png" alt="Chrome / Edge 插件弹窗，展示 DeepSeek、Kimi、Cursor、Grok Bot、Antigravity、Gemini Web 与 NotebookLM 用量">
 </p>
 
 桌面小组件：
@@ -22,6 +22,7 @@
 
 - Chrome / Edge Manifest V3 浏览器插件，以及轻量无边框的 Electron 桌面小组件。
 - 同时追踪 DeepSeek、Kimi / Moonshot 开放平台、Cursor 订阅、Grok Bot、Antigravity、Gemini Web 与 NotebookLM，各家周期互不混用。
+- 支持在插件设置中自定义选择要展示的 AI 工具类型（默认展示全部七家，自动同步到桌面小组件，也可在托盘菜单中按需筛选）。
 - DeepSeek 和 Kimi 可通过已登录的控制台会话读取；API Key 可选，用于更稳定地显示余额。
 - Cursor 和 Grok Bot 复用同一浏览器里的 `cursor.com` 登录 Cookie。
 - Antigravity 通过运行中的本机桌面小组件调用官方 `agy usage --json` 读取各模型池额度，无需填写额外密钥。

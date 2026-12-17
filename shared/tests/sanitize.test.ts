@@ -141,3 +141,35 @@ describe("快照脱敏与校验", () => {
     }
     expect(primitiveCursor).toBe("keep-primitive");
   });
+
+  it("脱敏时规范化 enabledProviders，并过滤掉未启用或非法卡片", () => {
+    const snapshot = sanitizeUsageSnapshot({
+      version: SNAPSHOT_VERSION,
+      generatedAt: "2026-12-01T00:00:00.000Z",
+      enabledProviders: ["cursor", "deepseek", "cursor", "invalid", "notebooklm", "antigravity"],
+      cards: [
+        { id: "deepseek", title: "DeepSeek", status: "ok", metrics: [] },
+        { id: "moonshot", title: "Kimi", status: "ok", metrics: [] },
+        { id: "cursor", title: "Cursor", status: "ok", metrics: [] },
+        { id: "antigravity", title: "Antigravity", status: "ok", metrics: [] },
+        { id: "gemini-web", title: "Gemini Web", status: "ok", metrics: [] },
+        { id: "notebooklm", title: "NotebookLM", status: "ok", metrics: [] },
+      ],
+    });
+    expect(snapshot?.enabledProviders).toEqual(["deepseek", "cursor", "antigravity", "notebooklm"]);
+    expect(snapshot?.cards.map((card) => card.id)).toEqual([
+      "deepseek",
+      "cursor",
+      "antigravity",
+      "notebooklm",
+    ]);
+
+    const legacy = sanitizeUsageSnapshot({
+      version: SNAPSHOT_VERSION,
+      generatedAt: "2026-12-01T00:00:00.000Z",
+      enabledProviders: [],
+      cards: [{ id: "deepseek", title: "DeepSeek", status: "ok", metrics: [] }],
+    });
+    expect(legacy?.enabledProviders).toBeUndefined();
+    expect(legacy?.cards.map((card) => card.id)).toEqual(["deepseek"]);
+  });
