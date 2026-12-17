@@ -31,6 +31,15 @@ Desktop widget:
 - The widget listens on `127.0.0.1:47891`. On the same machine the extension pairs automatically; a sync token is only a manual fallback.
 - Demo mode can generate a realistic snapshot and push it to the widget.
 
+## Reset reminders
+
+When a quota period is about to end but plenty of the current quota is still unused, the extension reminds you on refresh so the quota is not wasted. Lead time (24 hours by default), the remaining-quota threshold (50% by default), and both channels can be changed in Settings. Short periods scale the lead time down to a quarter of the period length.
+
+- Popup reminders use browser notifications, so they only work in browsers where the notifications permission is granted.
+- Email reminders never talk to SMTP directly: the extension only POSTs the reminder as JSON (`{subject, text, reminders}`) to the mail-relay webhook URL you configure in Settings, and your own relay sends the email (the relay must allow the extension's cross-origin POST and answer preflight requests). Leave the webhook URL empty to disable email reminders, and never put credentials in the URL.
+- Only metrics with a percentage can tell how much quota remains; balance-only cards (DeepSeek and Kimi) do not trigger reset reminders in v1, and no percentage is invented.
+- Each period and channel is reminded only once: dedupe records for expired periods are pruned automatically. If a channel fails, nothing is recorded and the next refresh retries; one failing reminder does not affect the others.
+
 ## Quick start
 
 Requires Node.js 20 or later, Chrome or Edge for the extension, and Windows, macOS, or Linux for the widget.

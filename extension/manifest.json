@@ -17,7 +17,7 @@
     "service_worker": "background.js",
     "type": "module"
   },
-  "permissions": ["storage", "alarms", "cookies"],
+  "permissions": ["storage", "alarms", "cookies", "notifications"],
   "host_permissions": [
     "https://api.deepseek.com/*",
     "https://platform.deepseek.com/*",

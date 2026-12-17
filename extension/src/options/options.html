@@ -88,6 +88,43 @@
           </label>
         </div>
 
+        <div class="card">
+          <label class="row">
+            <input id="resetReminderPopupEnabled" type="checkbox" />
+            重置弹窗提醒
+          </label>
+
+          <label>
+            重置提醒提前量
+            <select id="resetReminderLeadHours">
+              <option value="1">提前 1 小时</option>
+              <option value="6">提前 6 小时</option>
+              <option value="12">提前 12 小时</option>
+              <option value="24">提前 24 小时</option>
+              <option value="48">提前 48 小时</option>
+              <option value="72">提前 72 小时</option>
+            </select>
+          </label>
+
+          <label>
+            重置提醒剩余阈值
+            <select id="resetReminderRemainingThresholdPercent">
+              <option value="30">剩余达到 30%</option>
+              <option value="40">剩余达到 40%</option>
+              <option value="50">剩余达到 50%</option>
+              <option value="60">剩余达到 60%</option>
+              <option value="70">剩余达到 70%</option>
+              <option value="80">剩余达到 80%</option>
+            </select>
+          </label>
+
+          <label>
+            邮件提醒 Webhook URL
+            <input id="emailReminderWebhookUrl" type="url" autocomplete="off" placeholder="https://你的中转服务地址（留空关闭）" />
+          </label>
+          <p class="hint">可选。开启邮件提醒后，插件会把提醒 POST 到这个 URL，请求体为 JSON：{subject, text, reminders}，由你自己的中转服务发送邮件。插件本身不直连 SMTP，也不会保存邮箱密码；URL 不要带账号密码。</p>
+        </div>
+
         <div class="actions">
           <button type="submit">保存并刷新</button>
           <p id="status" class="status" role="status"></p>

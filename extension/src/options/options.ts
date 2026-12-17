@@ -1,5 +1,7 @@
 import {
   normalizeGeminiAccountIndex,
+  normalizeResetReminderLeadHours,
+  normalizeResetReminderRemainingThreshold,
   PROVIDER_ORDER,
   type ProviderId,
 } from "@ai-usage-tracker/shared";
@@ -18,6 +20,18 @@ const syncToken = document.getElementById("syncToken") as HTMLInputElement;
 const refreshIntervalMinutes = document.getElementById(
   "refreshIntervalMinutes",
 ) as HTMLSelectElement;
+const resetReminderPopupEnabled = document.getElementById(
+  "resetReminderPopupEnabled",
+) as HTMLInputElement | null;
+const resetReminderLeadHours = document.getElementById(
+  "resetReminderLeadHours",
+) as HTMLSelectElement | null;
+const resetReminderRemainingThresholdPercent = document.getElementById(
+  "resetReminderRemainingThresholdPercent",
+) as HTMLSelectElement | null;
+const emailReminderWebhookUrl = document.getElementById(
+  "emailReminderWebhookUrl",
+) as HTMLInputElement | null;
 
 function providerCheckbox(id: ProviderId): HTMLInputElement | null {
   return document.getElementById(`provider-${id}`) as HTMLInputElement | null;
@@ -51,6 +65,20 @@ async function hydrate(): Promise<void> {
   demoMode.checked = settings.demoMode;
   syncToken.value = settings.syncToken;
   refreshIntervalMinutes.value = String(settings.refreshIntervalMinutes);
+  if (resetReminderPopupEnabled) {
+    resetReminderPopupEnabled.checked = settings.resetReminderPopupEnabled;
+  }
+  if (resetReminderLeadHours) {
+    resetReminderLeadHours.value = String(settings.resetReminderLeadHours);
+  }
+  if (resetReminderRemainingThresholdPercent) {
+    resetReminderRemainingThresholdPercent.value = String(
+      settings.resetReminderRemainingThresholdPercent,
+    );
+  }
+  if (emailReminderWebhookUrl) {
+    emailReminderWebhookUrl.value = settings.emailReminderWebhookUrl;
+  }
   setProviderCheckboxes(settings.enabledProviders);
 
   if (!settings.syncToken.trim()) {
@@ -79,6 +107,14 @@ form.addEventListener("submit", (event) => {
     syncToken: syncToken.value.trim(),
     refreshIntervalMinutes: normalizeRefreshInterval(refreshIntervalMinutes.value),
     enabledProviders,
+    resetReminderPopupEnabled: resetReminderPopupEnabled
+      ? resetReminderPopupEnabled.checked
+      : true,
+    resetReminderLeadHours: normalizeResetReminderLeadHours(resetReminderLeadHours?.value),
+    resetReminderRemainingThresholdPercent: normalizeResetReminderRemainingThreshold(
+      resetReminderRemainingThresholdPercent?.value,
+    ),
+    emailReminderWebhookUrl: emailReminderWebhookUrl?.value.trim() ?? "",
   };
   if (geminiAccountIndex) {
     geminiAccountIndex.value = settings.geminiAccountIndex;
