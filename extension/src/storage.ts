@@ -1,6 +1,10 @@
 import {
+  DEFAULT_RESET_REMINDER_LEAD_HOURS,
+  DEFAULT_RESET_REMINDER_REMAINING_THRESHOLD_PERCENT,
   normalizeEnabledProviders,
   normalizeGeminiAccountIndex,
+  normalizeResetReminderLeadHours,
+  normalizeResetReminderRemainingThreshold,
   parseDeepSeekUserToken,
   PROVIDER_ORDER,
   type BalanceSnapshot,
@@ -17,6 +21,10 @@ export interface ExtensionSettings {
   demoMode: boolean;
   refreshIntervalMinutes: number;
   enabledProviders: ProviderId[];
+  resetReminderPopupEnabled: boolean;
+  resetReminderLeadHours: number;
+  resetReminderRemainingThresholdPercent: number;
+  emailReminderWebhookUrl: string;
 }
 
 export interface ExtensionCache {
@@ -26,6 +34,7 @@ export interface ExtensionCache {
   lastSyncError?: string;
   deepseekHistory: BalanceSnapshot[];
   moonshotHistory: BalanceSnapshot[];
+  resetReminderNotified: Record<string, string>;
 }
 
 const SETTINGS_KEYS = [
@@ -36,6 +45,10 @@ const SETTINGS_KEYS = [
   "demoMode",
   "refreshIntervalMinutes",
   "enabledProviders",
+  "resetReminderPopupEnabled",
+  "resetReminderLeadHours",
+  "resetReminderRemainingThresholdPercent",
+  "emailReminderWebhookUrl",
 ] as const;
 
 const DEFAULT_SETTINGS: ExtensionSettings = {
@@ -46,17 +59,71 @@ const DEFAULT_SETTINGS: ExtensionSettings = {
   demoMode: false,
   refreshIntervalMinutes: 15,
   enabledProviders: [...PROVIDER_ORDER],
+  resetReminderPopupEnabled: true,
+  resetReminderLeadHours: DEFAULT_RESET_REMINDER_LEAD_HOURS,
+  resetReminderRemainingThresholdPercent:
+    DEFAULT_RESET_REMINDER_REMAINING_THRESHOLD_PERCENT,
+  emailReminderWebhookUrl: "",
 };
 
 const DEFAULT_CACHE: ExtensionCache = {
   deepseekHistory: [],
   moonshotHistory: [],
+  resetReminderNotified: {},
 };
+
+function normalizeResetReminderNotified(value: unknown): Record<string, string>
+{
+  if (!value || typeof value !== "object" || Array.isArray(value))
+  {
+    return {};
+  }
+  const result: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>))
+  {
+    if (typeof entry === "string")
+    {
+      result[key] = entry;
+    }
+  }
+  return result;
+}
 
 export function normalizeRefreshInterval(value: unknown): number {
   const allowed = [5, 15, 30, 60];
   const numeric = Number(value);
   return allowed.includes(numeric) ? numeric : 15;
+}
+
+export function normalizeEmailReminderWebhookUrl(value: unknown): string
+{
+  if (typeof value !== "string")
+  {
+    return "";
+  }
+  const trimmed = value.trim();
+  if (!trimmed)
+  {
+    return "";
+  }
+  let url: URL;
+  try
+  {
+    url = new URL(trimmed);
+  }
+  catch
+  {
+    return "";
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:")
+  {
+    return "";
+  }
+  if (url.username || url.password)
+  {
+    return "";
+  }
+  return trimmed;
 }
 
 export async function loadSettings(): Promise<ExtensionSettings> {
@@ -69,6 +136,16 @@ export async function loadSettings(): Promise<ExtensionSettings> {
     demoMode: Boolean(stored.demoMode),
     refreshIntervalMinutes: normalizeRefreshInterval(stored.refreshIntervalMinutes),
     enabledProviders: normalizeEnabledProviders(stored.enabledProviders),
+    resetReminderPopupEnabled:
+      stored.resetReminderPopupEnabled === undefined ||
+      stored.resetReminderPopupEnabled === null
+        ? DEFAULT_SETTINGS.resetReminderPopupEnabled
+        : Boolean(stored.resetReminderPopupEnabled),
+    resetReminderLeadHours: normalizeResetReminderLeadHours(stored.resetReminderLeadHours),
+    resetReminderRemainingThresholdPercent: normalizeResetReminderRemainingThreshold(
+      stored.resetReminderRemainingThresholdPercent,
+    ),
+    emailReminderWebhookUrl: normalizeEmailReminderWebhookUrl(stored.emailReminderWebhookUrl),
   };
 }
 
@@ -81,6 +158,12 @@ export async function saveSettings(settings: ExtensionSettings): Promise<void> {
     demoMode: settings.demoMode,
     refreshIntervalMinutes: normalizeRefreshInterval(settings.refreshIntervalMinutes),
     enabledProviders: normalizeEnabledProviders(settings.enabledProviders),
+    resetReminderPopupEnabled: Boolean(settings.resetReminderPopupEnabled),
+    resetReminderLeadHours: normalizeResetReminderLeadHours(settings.resetReminderLeadHours),
+    resetReminderRemainingThresholdPercent: normalizeResetReminderRemainingThreshold(
+      settings.resetReminderRemainingThresholdPercent,
+    ),
+    emailReminderWebhookUrl: normalizeEmailReminderWebhookUrl(settings.emailReminderWebhookUrl),
   });
 }
 
@@ -92,6 +175,7 @@ export async function loadCache(): Promise<ExtensionCache> {
     "lastSyncError",
     "deepseekHistory",
     "moonshotHistory",
+    "resetReminderNotified",
   ]);
   return {
     lastSnapshot: stored.lastSnapshot as UsageSnapshot | undefined,
@@ -104,6 +188,7 @@ export async function loadCache(): Promise<ExtensionCache> {
     moonshotHistory: Array.isArray(stored.moonshotHistory)
       ? (stored.moonshotHistory as BalanceSnapshot[])
       : [],
+    resetReminderNotified: normalizeResetReminderNotified(stored.resetReminderNotified),
   };
 }
 

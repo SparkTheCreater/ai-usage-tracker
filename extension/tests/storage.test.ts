@@ -5,6 +5,7 @@ import {
   loadDeepseekUserToken,
   loadKimiConsoleSession,
   loadSettings,
+  normalizeEmailReminderWebhookUrl,
   normalizeRefreshInterval,
   saveCache,
   saveDeepseekUserToken,
@@ -56,6 +57,10 @@ describe("插件存储", () => {
     expect(settings.syncToken).toBe("");
     expect(settings.demoMode).toBe(false);
     expect(settings.refreshIntervalMinutes).toBe(30);
+    expect(settings.resetReminderPopupEnabled).toBe(true);
+    expect(settings.resetReminderLeadHours).toBe(24);
+    expect(settings.resetReminderRemainingThresholdPercent).toBe(50);
+    expect(settings.emailReminderWebhookUrl).toBe("");
     expect(settings.enabledProviders).toEqual([
       "deepseek",
       "moonshot",
@@ -81,6 +86,10 @@ describe("插件存储", () => {
       demoMode: true,
       refreshIntervalMinutes: 999,
       enabledProviders: ["grok-bot", "deepseek"],
+      resetReminderPopupEnabled: false,
+      resetReminderLeadHours: 999,
+      resetReminderRemainingThresholdPercent: 10,
+      emailReminderWebhookUrl: "  https://relay.example.com/hook  ",
     });
     expect(local.store).toMatchObject({
       deepseekApiKey: "a",
@@ -90,6 +99,117 @@ describe("插件存储", () => {
       demoMode: true,
       refreshIntervalMinutes: 15,
       enabledProviders: ["deepseek", "grok-bot"],
+      resetReminderPopupEnabled: false,
+      resetReminderLeadHours: 24,
+      resetReminderRemainingThresholdPercent: 50,
+      emailReminderWebhookUrl: "https://relay.example.com/hook",
+    });
+  });
+
+  it("Webhook URL 归一化拒绝凭据与非 http/https 地址，合法地址原样保留", async () =>
+  {
+    expect(normalizeEmailReminderWebhookUrl(" https://relay.example.com/hook ")).toBe(
+      "https://relay.example.com/hook",
+    );
+    expect(normalizeEmailReminderWebhookUrl("http://relay.example.com/hook?token=x")).toBe(
+      "http://relay.example.com/hook?token=x",
+    );
+    expect(normalizeEmailReminderWebhookUrl("https://user:secret@relay.example.com/hook")).toBe("");
+    expect(normalizeEmailReminderWebhookUrl("https://user@relay.example.com/hook")).toBe("");
+    expect(normalizeEmailReminderWebhookUrl("ftp://relay.example.com/hook")).toBe("");
+    expect(normalizeEmailReminderWebhookUrl("not-a-url")).toBe("");
+    expect(normalizeEmailReminderWebhookUrl("")).toBe("");
+    expect(normalizeEmailReminderWebhookUrl("   ")).toBe("");
+    expect(normalizeEmailReminderWebhookUrl(123)).toBe("");
+    expect(normalizeEmailReminderWebhookUrl(null)).toBe("");
+    expect(normalizeEmailReminderWebhookUrl(undefined)).toBe("");
+    expect(normalizeEmailReminderWebhookUrl(true)).toBe("");
+    expect(normalizeEmailReminderWebhookUrl({})).toBe("");
+  });
+
+  it("读取与保存设置时非法 Webhook URL 落为空，合法 URL 不变", async () =>
+  {
+    for (const badUrl of [
+      "https://user:secret@relay.example.com/hook",
+      "ftp://relay.example.com/hook",
+      "not-a-url",
+    ])
+    {
+      const local = area({ emailReminderWebhookUrl: badUrl });
+      vi.stubGlobal("chrome", { storage: { local, session: undefined } });
+      await expect(loadSettings()).resolves.toMatchObject({ emailReminderWebhookUrl: "" });
+      await saveSettings({
+        deepseekApiKey: "",
+        moonshotApiKey: "",
+        geminiAccountIndex: "",
+        syncToken: "",
+        demoMode: false,
+        refreshIntervalMinutes: 15,
+        enabledProviders: ["cursor"],
+        resetReminderPopupEnabled: true,
+        resetReminderLeadHours: 24,
+        resetReminderRemainingThresholdPercent: 50,
+        emailReminderWebhookUrl: badUrl,
+      });
+      expect(local.store.emailReminderWebhookUrl).toBe("");
+    }
+    const valid = area({ emailReminderWebhookUrl: " https://relay.example.com/hook " });
+    vi.stubGlobal("chrome", { storage: { local: valid, session: undefined } });
+    await expect(loadSettings()).resolves.toMatchObject({
+      emailReminderWebhookUrl: "https://relay.example.com/hook",
+    });
+  });
+
+  it("提醒设置合法值原样保留，非法值回退默认", async () =>
+  {
+    const valid = area({
+      resetReminderPopupEnabled: false,
+      resetReminderLeadHours: 72,
+      resetReminderRemainingThresholdPercent: 80,
+      emailReminderWebhookUrl: "https://relay.example.com/hook",
+    });
+    vi.stubGlobal("chrome", { storage: { local: valid, session: undefined } });
+    await expect(loadSettings()).resolves.toMatchObject({
+      resetReminderPopupEnabled: false,
+      resetReminderLeadHours: 72,
+      resetReminderRemainingThresholdPercent: 80,
+      emailReminderWebhookUrl: "https://relay.example.com/hook",
+    });
+    const invalid = area({
+      resetReminderLeadHours: 999,
+      resetReminderRemainingThresholdPercent: 10,
+    });
+    vi.stubGlobal("chrome", { storage: { local: invalid, session: undefined } });
+    await expect(loadSettings()).resolves.toMatchObject({
+      resetReminderPopupEnabled: true,
+      resetReminderLeadHours: 24,
+      resetReminderRemainingThresholdPercent: 50,
+      emailReminderWebhookUrl: "",
+    });
+  });
+
+  it("提醒去重记录缺失或非法时回退为空对象，合法映射保留字符串值", async () =>
+  {
+    const missing = area({});
+    vi.stubGlobal("chrome", { storage: { local: missing, session: undefined } });
+    await expect(loadCache()).resolves.toMatchObject({ resetReminderNotified: {} });
+    const badType = area({ resetReminderNotified: "bad" });
+    vi.stubGlobal("chrome", { storage: { local: badType, session: undefined } });
+    await expect(loadCache()).resolves.toMatchObject({ resetReminderNotified: {} });
+    const arrayType = area({ resetReminderNotified: ["popup:a"] });
+    vi.stubGlobal("chrome", { storage: { local: arrayType, session: undefined } });
+    await expect(loadCache()).resolves.toMatchObject({ resetReminderNotified: {} });
+    const mixed = area({
+      resetReminderNotified: {
+        "popup:cursor:2026-12-02T00:00:00.000Z": "2026-12-01T00:00:00.000Z",
+        "email:cursor:2026-12-02T00:00:00.000Z": 42,
+      },
+    });
+    vi.stubGlobal("chrome", { storage: { local: mixed, session: undefined } });
+    await expect(loadCache()).resolves.toMatchObject({
+      resetReminderNotified: {
+        "popup:cursor:2026-12-02T00:00:00.000Z": "2026-12-01T00:00:00.000Z",
+      },
     });
   });
 

@@ -1,9 +1,11 @@
 import {
   normalizeGeminiAccountIndex,
+  normalizeResetReminderLeadHours,
+  normalizeResetReminderRemainingThreshold,
   PROVIDER_ORDER,
   type ProviderId,
 } from "@ai-usage-tracker/shared";
-import { loadSettings, normalizeRefreshInterval, saveSettings } from "../storage.js";
+import { loadSettings, normalizeEmailReminderWebhookUrl, normalizeRefreshInterval, saveSettings } from "../storage.js";
 import { fetchWidgetPairingToken } from "../sync.js";
 
 const form = document.getElementById("form") as HTMLFormElement;
@@ -18,6 +20,18 @@ const syncToken = document.getElementById("syncToken") as HTMLInputElement;
 const refreshIntervalMinutes = document.getElementById(
   "refreshIntervalMinutes",
 ) as HTMLSelectElement;
+const resetReminderPopupEnabled = document.getElementById(
+  "resetReminderPopupEnabled",
+) as HTMLInputElement | null;
+const resetReminderLeadHours = document.getElementById(
+  "resetReminderLeadHours",
+) as HTMLSelectElement | null;
+const resetReminderRemainingThresholdPercent = document.getElementById(
+  "resetReminderRemainingThresholdPercent",
+) as HTMLSelectElement | null;
+const emailReminderWebhookUrl = document.getElementById(
+  "emailReminderWebhookUrl",
+) as HTMLInputElement | null;
 
 function providerCheckbox(id: ProviderId): HTMLInputElement | null {
   return document.getElementById(`provider-${id}`) as HTMLInputElement | null;
@@ -51,6 +65,20 @@ async function hydrate(): Promise<void> {
   demoMode.checked = settings.demoMode;
   syncToken.value = settings.syncToken;
   refreshIntervalMinutes.value = String(settings.refreshIntervalMinutes);
+  if (resetReminderPopupEnabled) {
+    resetReminderPopupEnabled.checked = settings.resetReminderPopupEnabled;
+  }
+  if (resetReminderLeadHours) {
+    resetReminderLeadHours.value = String(settings.resetReminderLeadHours);
+  }
+  if (resetReminderRemainingThresholdPercent) {
+    resetReminderRemainingThresholdPercent.value = String(
+      settings.resetReminderRemainingThresholdPercent,
+    );
+  }
+  if (emailReminderWebhookUrl) {
+    emailReminderWebhookUrl.value = settings.emailReminderWebhookUrl;
+  }
   setProviderCheckboxes(settings.enabledProviders);
 
   if (!settings.syncToken.trim()) {
@@ -65,6 +93,14 @@ async function hydrate(): Promise<void> {
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();
+  const rawWebhookUrl = emailReminderWebhookUrl?.value.trim() ?? "";
+  const normalizedWebhookUrl = normalizeEmailReminderWebhookUrl(rawWebhookUrl);
+  if (rawWebhookUrl && normalizedWebhookUrl !== rawWebhookUrl)
+  {
+    statusEl.textContent =
+      "邮件提醒 Webhook URL 不合法：请填写 http/https 地址，且不要包含账号密码。";
+    return;
+  }
   const enabledProviders = readSelectedProviders();
   if (enabledProviders.length === 0) {
     statusEl.textContent = "请至少选择一个要展示的 AI 工具。";
@@ -79,6 +115,14 @@ form.addEventListener("submit", (event) => {
     syncToken: syncToken.value.trim(),
     refreshIntervalMinutes: normalizeRefreshInterval(refreshIntervalMinutes.value),
     enabledProviders,
+    resetReminderPopupEnabled: resetReminderPopupEnabled
+      ? resetReminderPopupEnabled.checked
+      : true,
+    resetReminderLeadHours: normalizeResetReminderLeadHours(resetReminderLeadHours?.value),
+    resetReminderRemainingThresholdPercent: normalizeResetReminderRemainingThreshold(
+      resetReminderRemainingThresholdPercent?.value,
+    ),
+    emailReminderWebhookUrl: normalizedWebhookUrl,
   };
   if (geminiAccountIndex) {
     geminiAccountIndex.value = settings.geminiAccountIndex;

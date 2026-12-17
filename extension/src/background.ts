@@ -10,6 +10,7 @@ import {
   saveSettings,
   type ExtensionSettings,
 } from "./storage.js";
+import { sendResetReminders } from "./reset-reminder.js";
 import { pushSnapshotWithAutoPair } from "./sync.js";
 
 const ALARM_NAME = "ai-usage-refresh";
@@ -51,6 +52,8 @@ async function refreshAndStore(): Promise<UsageSnapshot> {
     lastSyncOk: sync.ok,
     lastSyncError: sync.ok ? "" : sync.message,
   });
+  const latestSettings = await loadSettings();
+  await sendResetReminders(snapshot, latestSettings);
   return snapshot;
 }
 

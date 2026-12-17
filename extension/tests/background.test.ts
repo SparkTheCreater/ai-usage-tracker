@@ -7,6 +7,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.resetModules();
+  vi.doUnmock("../src/collect.js");
 });
 
 function storageArea(initial: Record<string, unknown> = {}) {
@@ -30,7 +31,10 @@ function storageArea(initial: Record<string, unknown> = {}) {
   };
 }
 
-async function bootBackground(localInit: Record<string, unknown> = {}) {
+async function bootBackground(
+  localInit: Record<string, unknown> = {},
+  options: { notificationCreate?: (...args: unknown[]) => Promise<string> } = {},
+) {
   const listeners: {
     installed: Function[];
     startup: Function[];
@@ -47,7 +51,7 @@ async function bootBackground(localInit: Record<string, unknown> = {}) {
     create: vi.fn(async () => undefined),
     onAlarm: { addListener: (fn: Function) => listeners.alarm.push(fn) },
   };
-  vi.stubGlobal("chrome", {
+  const chromeStub: Record<string, unknown> = {
     storage: { local, session: undefined },
     alarms,
     runtime: {
@@ -55,7 +59,11 @@ async function bootBackground(localInit: Record<string, unknown> = {}) {
       onStartup: { addListener: (fn: Function) => listeners.startup.push(fn) },
       onMessage: { addListener: (fn: Function) => listeners.message.push(fn) },
     },
-  });
+  };
+  if (options.notificationCreate) {
+    chromeStub.notifications = { create: options.notificationCreate };
+  }
+  vi.stubGlobal("chrome", chromeStub);
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => new Response(JSON.stringify({ ok: false }), { status: 503 })),
@@ -72,6 +80,60 @@ async function send(listeners: { message: Function[] }, message: unknown) {
     expect(sendResponse).toHaveBeenCalled();
   });
   return sendResponse.mock.calls[0]?.[0];
+}
+
+function qualifyingSnapshot()
+{
+  const now = new Date();
+  const end = new Date(now.getTime() + 60 * 60 * 1000);
+  const start = new Date(now.getTime() - 20 * 24 * 60 * 60 * 1000);
+  return {
+    version: 1,
+    generatedAt: now.toISOString(),
+    cards: [
+      {
+        id: "cursor",
+        title: "Cursor 订阅",
+        status: "ok",
+        period: {
+          start: start.toISOString(),
+          end: end.toISOString(),
+          timeZone: "Asia/Shanghai",
+          kind: "subscription-cycle",
+          label: "测试周期",
+        },
+        metrics: [{ id: "pool", label: "额度池", kind: "progress", percent: 10 }],
+      },
+    ],
+    periodEnd: end.toISOString(),
+  };
+}
+
+function installDeferredCollect(
+  snapshot: ReturnType<typeof qualifyingSnapshot>,
+  during: () => void,
+)
+{
+  let release!: () => void;
+  let entered!: () => void;
+  const waitRelease = new Promise<void>((resolve) =>
+  {
+    release = resolve;
+  });
+  const waitEntered = new Promise<void>((resolve) =>
+  {
+    entered = resolve;
+  });
+  vi.doMock("../src/collect.js", () => ({
+    collectUsage: async () =>
+    {
+      entered();
+      await waitRelease;
+      during();
+      return snapshot;
+    },
+  }));
+  return { entered: waitEntered, release };
 }
 
 describe("后台消息与刷新", () => {
@@ -146,5 +208,116 @@ describe("后台消息与刷新", () => {
       expect.objectContaining({ periodInMinutes: 30, delayInMinutes: 1 }),
     );
     expect(local.store.lastSnapshot.cards).toHaveLength(2);
+  });
+
+  it("REFRESH 写缓存后发送重置弹窗提醒并记账", async () =>
+  {
+    const snapshot = qualifyingSnapshot();
+    vi.doMock("../src/collect.js", () => ({
+      collectUsage: async () => snapshot,
+    }));
+    const create = vi.fn(async () => "notification-id");
+    const { listeners, local } = await bootBackground(
+      { syncToken: "token-1" },
+      { notificationCreate: create as (...args: unknown[]) => Promise<string> },
+    );
+    const response = await send(listeners, { type: "REFRESH" });
+    expect(response.snapshot.cards).toHaveLength(1);
+    expect(local.store.lastSnapshot.cards).toHaveLength(1);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledWith(
+      `cursor:${snapshot.periodEnd}`,
+      expect.objectContaining({ type: "basic", title: "Cursor 订阅" }),
+    );
+    const notified = local.store.resetReminderNotified as Record<string, string>;
+    expect(notified[`popup:cursor:${snapshot.periodEnd}`]).toBeTypeOf("string");
+  });
+
+  it("重置提醒发送失败不中断 REFRESH 响应", async () =>
+  {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const snapshot = qualifyingSnapshot();
+    vi.doMock("../src/collect.js", () => ({
+      collectUsage: async () => snapshot,
+    }));
+    const create = vi.fn(async () =>
+    {
+      throw new Error("notifications unavailable");
+    });
+    const { listeners, local } = await bootBackground(
+      { syncToken: "token-1" },
+      { notificationCreate: create as (...args: unknown[]) => Promise<string> },
+    );
+    const response = await send(listeners, { type: "REFRESH" });
+    expect(response.snapshot.cards).toHaveLength(1);
+    expect(local.store.lastSnapshot.cards).toHaveLength(1);
+    expect(local.store.resetReminderNotified).toBeUndefined();
+  });
+
+  it("演示快照经 REFRESH 不发送重置提醒", async () =>
+  {
+    vi.doUnmock("../src/collect.js");
+    const create = vi.fn(async () => "notification-id");
+    const { listeners, local } = await bootBackground(
+      {},
+      { notificationCreate: create as (...args: unknown[]) => Promise<string> },
+    );
+    const response = await send(listeners, { type: "REFRESH" });
+    expect(response.snapshot.demo).toBe(true);
+    expect(create).not.toHaveBeenCalled();
+    expect(local.store.resetReminderNotified).toBeUndefined();
+  });
+
+  it("采集期间关闭弹窗后在途刷新不再发送提醒", async () =>
+  {
+    const snapshot = qualifyingSnapshot();
+    const storeHolder: { store?: Record<string, unknown> } = {};
+    const gate = installDeferredCollect(snapshot, () =>
+    {
+      if (storeHolder.store)
+      {
+        storeHolder.store.resetReminderPopupEnabled = false;
+      }
+    });
+    const create = vi.fn(async () => "notification-id");
+    const { listeners, local } = await bootBackground(
+      { syncToken: "token-1", resetReminderPopupEnabled: true },
+      { notificationCreate: create as (...args: unknown[]) => Promise<string> },
+    );
+    storeHolder.store = local.store;
+    const responsePromise = send(listeners, { type: "REFRESH" });
+    await gate.entered;
+    gate.release();
+    const response = await responsePromise;
+    expect(response.snapshot.cards).toHaveLength(1);
+    expect(create).not.toHaveBeenCalled();
+    expect(local.store.resetReminderNotified).toBeUndefined();
+  });
+
+  it("采集期间开启弹窗后在途刷新按最新设置发送提醒", async () =>
+  {
+    const snapshot = qualifyingSnapshot();
+    const storeHolder: { store?: Record<string, unknown> } = {};
+    const gate = installDeferredCollect(snapshot, () =>
+    {
+      if (storeHolder.store)
+      {
+        storeHolder.store.resetReminderPopupEnabled = true;
+      }
+    });
+    const create = vi.fn(async () => "notification-id");
+    const { listeners, local } = await bootBackground(
+      { syncToken: "token-1", resetReminderPopupEnabled: false },
+      { notificationCreate: create as (...args: unknown[]) => Promise<string> },
+    );
+    storeHolder.store = local.store;
+    const responsePromise = send(listeners, { type: "REFRESH" });
+    await gate.entered;
+    gate.release();
+    const response = await responsePromise;
+    expect(response.snapshot.cards).toHaveLength(1);
+    expect(create).toHaveBeenCalledTimes(1);
+    const notified = local.store.resetReminderNotified as Record<string, string>;
+    expect(notified[`popup:cursor:${snapshot.periodEnd}`]).toBeTypeOf("string");
   });
 });

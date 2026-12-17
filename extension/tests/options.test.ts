@@ -366,3 +366,116 @@ describe("选项页", () => {
       }),
     );
   });
+
+  it("回填并保存重置提醒设置，非法选择经归一化回退", async () =>
+  {
+    const nodes = installDocument([
+      "form",
+      "status",
+      "deepseekApiKey",
+      "moonshotApiKey",
+      "demoMode",
+      "syncToken",
+      "refreshIntervalMinutes",
+      "resetReminderPopupEnabled",
+      "resetReminderLeadHours",
+      "resetReminderRemainingThresholdPercent",
+      "emailReminderWebhookUrl",
+      "diagnostics",
+      "diagnosticsBody",
+    ]);
+    const local = storageArea({
+      syncToken: "token-1",
+      refreshIntervalMinutes: 15,
+      resetReminderPopupEnabled: false,
+      resetReminderLeadHours: 72,
+      resetReminderRemainingThresholdPercent: 80,
+      emailReminderWebhookUrl: "https://relay.example.com/hook",
+    });
+    const sendMessage = vi.fn(async () => ({}));
+    vi.stubGlobal("chrome", {
+      storage: { local, session: undefined },
+      runtime: { sendMessage },
+    });
+    await import("../src/options/options.js");
+    await vi.waitFor(() =>
+    {
+      expect(nodes.syncToken.value).toBe("token-1");
+    });
+    expect(nodes.resetReminderPopupEnabled.checked).toBe(false);
+    expect(nodes.resetReminderLeadHours.value).toBe("72");
+    expect(nodes.resetReminderRemainingThresholdPercent.value).toBe("80");
+    expect(nodes.emailReminderWebhookUrl.value).toBe("https://relay.example.com/hook");
+    nodes.resetReminderPopupEnabled.checked = true;
+    nodes.resetReminderLeadHours.value = "999";
+    nodes.resetReminderRemainingThresholdPercent.value = "10";
+    nodes.emailReminderWebhookUrl.value = "  https://relay.example.com/new  ";
+    nodes.form.dispatch("submit", { preventDefault() {} });
+    await vi.waitFor(() =>
+    {
+      expect(nodes.status.textContent).toBe("已保存，并开始刷新用量。");
+    });
+    expect(local.store.resetReminderPopupEnabled).toBe(true);
+    expect(local.store.resetReminderLeadHours).toBe(24);
+    expect(local.store.resetReminderRemainingThresholdPercent).toBe(50);
+    expect(local.store.emailReminderWebhookUrl).toBe("https://relay.example.com/new");
+    expect(sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "SETTINGS_UPDATED",
+        settings: expect.objectContaining({
+          resetReminderPopupEnabled: true,
+          resetReminderLeadHours: 24,
+          resetReminderRemainingThresholdPercent: 50,
+          emailReminderWebhookUrl: "https://relay.example.com/new",
+        }),
+      }),
+    );
+  });
+
+  it("提交带凭据的 Webhook URL 时拒绝保存并提示错误", async () =>
+  {
+    const nodes = installDocument([
+      "form",
+      "status",
+      "deepseekApiKey",
+      "moonshotApiKey",
+      "demoMode",
+      "syncToken",
+      "refreshIntervalMinutes",
+      "resetReminderPopupEnabled",
+      "resetReminderLeadHours",
+      "resetReminderRemainingThresholdPercent",
+      "emailReminderWebhookUrl",
+      "diagnostics",
+      "diagnosticsBody",
+    ]);
+    const local = storageArea({
+      syncToken: "token-1",
+      refreshIntervalMinutes: 15,
+    });
+    const sendMessage = vi.fn(async () => ({}));
+    vi.stubGlobal("chrome", {
+      storage: { local, session: undefined },
+      runtime: { sendMessage },
+    });
+    await import("../src/options/options.js");
+    await vi.waitFor(() =>
+    {
+      expect(nodes.syncToken.value).toBe("token-1");
+    });
+    local.set.mockClear();
+    nodes.emailReminderWebhookUrl.value = "https://user:secret@relay.example.com/hook";
+    nodes.form.dispatch("submit", { preventDefault() {} });
+    expect(nodes.status.textContent).toContain("Webhook URL 不合法");
+    expect(nodes.status.textContent).not.toContain("已保存");
+    expect(local.set).not.toHaveBeenCalled();
+    expect(local.store.emailReminderWebhookUrl).toBeUndefined();
+    const settingsUpdatedCalls = sendMessage.mock.calls.filter(
+      (call) => (call[0] as { type?: string })?.type === "SETTINGS_UPDATED",
+    );
+    expect(settingsUpdatedCalls).toHaveLength(0);
+    nodes.emailReminderWebhookUrl.value = "ftp://relay.example.com/hook";
+    nodes.form.dispatch("submit", { preventDefault() {} });
+    expect(nodes.status.textContent).toContain("Webhook URL 不合法");
+    expect(local.set).not.toHaveBeenCalled();
+  });
