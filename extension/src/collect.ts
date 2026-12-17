@@ -4,8 +4,10 @@ import {
   type UsageSnapshot,
 } from "@ai-usage-tracker/shared";
 import {
+  collectAntigravity,
   collectCursor,
   collectDeepSeek,
+  collectGeminiWeb,
   collectGrokBot,
   collectMoonshot,
   collectNotebookLM,
@@ -15,6 +17,7 @@ import {
   loadKimiConsoleSession,
   loadSettings,
   saveCache,
+  saveSettings,
   type ExtensionSettings,
 } from "./storage.js";
 
@@ -29,7 +32,7 @@ export async function collectUsage(
 
   const cache = await loadCache();
   const kimiSession = await loadKimiConsoleSession();
-  const [deepseek, moonshot, cursor, grok, notebooklm] = await Promise.all([
+  const [deepseek, moonshot, cursor, grok, antigravity, geminiWeb, notebooklm] = await Promise.all([
     collectDeepSeek({
       apiKey: settings.deepseekApiKey,
       history: cache.deepseekHistory,
@@ -43,6 +46,20 @@ export async function collectUsage(
     }),
     collectCursor(now),
     collectGrokBot(now),
+    collectAntigravity({
+      syncToken: settings.syncToken,
+      now,
+      onSyncToken: settingsOverride
+        ? undefined
+        : async (token) => {
+            const latest = await loadSettings();
+            await saveSettings({ ...latest, syncToken: token });
+          },
+    }),
+    collectGeminiWeb({
+      accountIndex: settings.geminiAccountIndex,
+      now,
+    }),
     collectNotebookLM(now),
   ]);
 
@@ -54,6 +71,6 @@ export async function collectUsage(
   return {
     version: SNAPSHOT_VERSION,
     generatedAt: now.toISOString(),
-    cards: [deepseek.card, moonshot.card, cursor, grok, notebooklm],
+    cards: [deepseek.card, moonshot.card, cursor, grok, antigravity, geminiWeb, notebooklm],
   };
 }

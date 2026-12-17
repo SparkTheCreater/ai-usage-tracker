@@ -91,8 +91,8 @@ describe("后台消息与刷新", () => {
   it("REFRESH 会采集演示快照并写回缓存", async () => {
     const { listeners, local } = await bootBackground();
     const response = await send(listeners, { type: "REFRESH" });
-    expect(response.snapshot.cards).toHaveLength(5);
-    expect(local.store.lastSnapshot.cards).toHaveLength(5);
+    expect(response.snapshot.cards).toHaveLength(7);
+    expect(local.store.lastSnapshot.cards).toHaveLength(7);
     expect(typeof local.store.lastSyncOk).toBe("boolean");
   });
 
@@ -123,12 +123,12 @@ describe("后台消息与刷新", () => {
         refreshIntervalMinutes: 30,
       },
     });
-    expect(response.snapshot.cards).toHaveLength(5);
+    expect(response.snapshot.cards).toHaveLength(7);
     expect(alarms.clear).toHaveBeenCalled();
     expect(alarms.create).toHaveBeenCalledWith(
       "ai-usage-refresh",
       expect.objectContaining({ periodInMinutes: 30, delayInMinutes: 1 }),
     );
-    expect(local.store.lastSnapshot.cards).toHaveLength(5);
+    expect(local.store.lastSnapshot.cards).toHaveLength(7);
   });
 });

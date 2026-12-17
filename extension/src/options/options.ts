@@ -1,3 +1,4 @@
+import { normalizeGeminiAccountIndex } from "@ai-usage-tracker/shared";
 import { loadSettings, normalizeRefreshInterval, saveSettings } from "../storage.js";
 import { fetchWidgetPairingToken } from "../sync.js";
 
@@ -5,6 +6,9 @@ const form = document.getElementById("form") as HTMLFormElement;
 const statusEl = document.getElementById("status") as HTMLElement;
 const deepseekApiKey = document.getElementById("deepseekApiKey") as HTMLInputElement;
 const moonshotApiKey = document.getElementById("moonshotApiKey") as HTMLInputElement;
+const geminiAccountIndex = document.getElementById(
+  "geminiAccountIndex",
+) as HTMLInputElement | null;
 const demoMode = document.getElementById("demoMode") as HTMLInputElement;
 const syncToken = document.getElementById("syncToken") as HTMLInputElement;
 const refreshIntervalMinutes = document.getElementById(
@@ -15,6 +19,9 @@ async function hydrate(): Promise<void> {
   const settings = await loadSettings();
   deepseekApiKey.value = settings.deepseekApiKey;
   moonshotApiKey.value = settings.moonshotApiKey;
+  if (geminiAccountIndex) {
+    geminiAccountIndex.value = settings.geminiAccountIndex || "";
+  }
   demoMode.checked = settings.demoMode;
   syncToken.value = settings.syncToken;
   refreshIntervalMinutes.value = String(settings.refreshIntervalMinutes);
@@ -35,10 +42,14 @@ form.addEventListener("submit", (event) => {
   const settings = {
     deepseekApiKey: deepseekApiKey.value.trim(),
     moonshotApiKey: moonshotApiKey.value.trim(),
+    geminiAccountIndex: normalizeGeminiAccountIndex(geminiAccountIndex?.value),
     demoMode: demoMode.checked,
     syncToken: syncToken.value.trim(),
     refreshIntervalMinutes: normalizeRefreshInterval(refreshIntervalMinutes.value),
   };
+  if (geminiAccountIndex) {
+    geminiAccountIndex.value = settings.geminiAccountIndex;
+  }
   void (async () => {
     await saveSettings(settings);
     await chrome.runtime.sendMessage({ type: "SETTINGS_UPDATED", settings });

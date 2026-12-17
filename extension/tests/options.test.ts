@@ -32,6 +32,7 @@ describe("选项页", () => {
       "status",
       "deepseekApiKey",
       "moonshotApiKey",
+      "geminiAccountIndex",
       "demoMode",
       "syncToken",
       "refreshIntervalMinutes",
@@ -42,6 +43,7 @@ describe("选项页", () => {
     const local = storageArea({
       deepseekApiKey: "sk-ds",
       moonshotApiKey: "sk-ms",
+      geminiAccountIndex: "2",
       syncToken: "token-1",
       demoMode: true,
       refreshIntervalMinutes: 30,
@@ -66,6 +68,7 @@ describe("选项页", () => {
       expect(nodes.deepseekApiKey.value).toBe("sk-ds");
     });
     expect(nodes.moonshotApiKey.value).toBe("sk-ms");
+    expect(nodes.geminiAccountIndex.value).toBe("2");
     expect(nodes.demoMode.checked).toBe(true);
     expect(nodes.syncToken.value).toBe("token-1");
     expect(nodes.refreshIntervalMinutes.value).toBe("30");
@@ -114,6 +117,7 @@ describe("选项页", () => {
       "status",
       "deepseekApiKey",
       "moonshotApiKey",
+      "geminiAccountIndex",
       "demoMode",
       "syncToken",
       "refreshIntervalMinutes",
@@ -137,6 +141,7 @@ describe("选项页", () => {
     });
     nodes.deepseekApiKey.value = " sk-new ";
     nodes.moonshotApiKey.value = " sk-kimi ";
+    nodes.geminiAccountIndex.value = " 4 ";
     nodes.demoMode.checked = true;
     nodes.refreshIntervalMinutes.value = "60";
     nodes.form.dispatch("submit", { preventDefault() {} });
@@ -145,11 +150,21 @@ describe("选项页", () => {
     });
     expect(local.store.deepseekApiKey).toBe("sk-new");
     expect(local.store.moonshotApiKey).toBe("sk-kimi");
+    expect(local.store.geminiAccountIndex).toBe("4");
+    expect(nodes.geminiAccountIndex.value).toBe("4");
     expect(local.store.demoMode).toBe(true);
     expect(local.store.refreshIntervalMinutes).toBe(60);
     expect(sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({ type: "SETTINGS_UPDATED" }),
     );
+
+    // 非法账号序号保存时会同步清空输入框显示
+    nodes.geminiAccountIndex.value = "abc";
+    nodes.form.dispatch("submit", { preventDefault() {} });
+    await vi.waitFor(() => {
+      expect(local.store.geminiAccountIndex).toBe("");
+    });
+    expect(nodes.geminiAccountIndex.value).toBe("");
   });
 });
 

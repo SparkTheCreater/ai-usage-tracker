@@ -3,13 +3,13 @@ import { formatCurrency, formatPercent } from "./format.js";
 import { formatShanghaiMonthDay, getShanghaiDateTime } from "./periods.js";
 import { PROVIDER_ORDER, type BillingPeriod, type ProviderCard, type ProviderId, type UsageMetric } from "./types.js";
 
-/** 插件弹窗固定尺寸：刚好容纳顶部工具栏与五家紧凑模块，无纵向滚动。 */
+/** 插件弹窗固定尺寸：刚好容纳顶部工具栏与七家紧凑模块，无纵向滚动。 */
 export const POPUP_WIDTH_PX = 340;
-export const POPUP_HEIGHT_PX = 424;
+export const POPUP_HEIGHT_PX = 630;
 
 /** 桌面小组件窗口尺寸（含 8px 透明边距），内部不可滚动。 */
 export const WIDGET_WINDOW_WIDTH_PX = 356;
-export const WIDGET_WINDOW_HEIGHT_PX = 440;
+export const WIDGET_WINDOW_HEIGHT_PX = 646;
 
 export function formatCompactDate(date: Date): string {
   return formatShanghaiMonthDay(date, "/");
@@ -30,7 +30,11 @@ export function formatCompactPeriod(period?: BillingPeriod): string {
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
     return "";
   }
-  if (period.kind === "weekly-quota" || period.kind === "rolling-quota") {
+  if (
+    period.kind === "weekly-quota" ||
+    period.kind === "quota-window" ||
+    period.kind === "rolling-quota"
+  ) {
     return formatCompactDateTime(end);
   }
   // 自然月的 end 为下月 1 日 00:00（不含）；订阅周期沿用起止日当天。
@@ -48,8 +52,14 @@ export function compactProviderTitle(card: ProviderCard): string {
   if (card.id === "grok-bot") {
     return "Grok Bot";
   }
+  if (card.id === "antigravity") {
+    return "Antigravity";
+  }
   if (card.id === "cursor") {
     return card.title.trim() || "Cursor";
+  }
+  if (card.id === "gemini-web") {
+    return card.title.trim() || "Gemini Web";
   }
   if (card.id === "notebooklm") {
     return card.title.trim() || "NotebookLM";
@@ -65,9 +75,14 @@ export function compactMetricLabel(metric: UsageMetric): string {
     "total-pool": "用量",
     balance: "余额",
     spend: "本月",
+    "five-hour-quota": "5小时",
     "rolling-quota": "5小时",
     "weekly-quota": "本周",
     notebooks: "笔记本",
+    "gemini-weekly": "Gemini 周",
+    "gemini-5h": "Gemini 5h",
+    "3p-weekly": "Claude/GPT 周",
+    "3p-5h": "Claude/GPT 5h",
   };
   const mapped = byId[metric.id];
   if (mapped) {
@@ -151,7 +166,7 @@ function renderBar(metric: UsageMetric): string {
   </div>`;
 }
 
-/** 无快照或缺少某家服务时，补齐五行骨架，避免只留下一个「—」。 */
+/** 无快照或缺少某家服务时，补齐七行骨架，避免只留下一个「—」。 */
 export function compactPlaceholderCard(id: ProviderId): ProviderCard {
   return makeCard(id, { status: "unavailable", metrics: [] });
 }
@@ -161,7 +176,7 @@ export function ensureCompactSheetCards(cards: ProviderCard[] | undefined | null
   return PROVIDER_ORDER.map((id) => byId.get(id) || compactPlaceholderCard(id));
 }
 
-/** 生成各家服务共用的紧凑列表 HTML，供弹窗与桌面小组件使用。 */
+/** 生成七家服务共用的紧凑列表 HTML，供弹窗与桌面小组件使用。 */
 export function renderCompactSheetHtml(cards: ProviderCard[] | undefined | null): string {
   return ensureCompactSheetCards(cards)
     .map((card) => {
