@@ -2,7 +2,7 @@
 
 English | [中文](README.zh.md)
 
-See DeepSeek, Kimi, Cursor, and Grok Bot usage in one place, and keep the same numbers on a desktop widget.
+See DeepSeek, Kimi, Cursor, Grok Bot, and NotebookLM usage in one place, and keep the same numbers on a desktop widget.
 
 The browser extension collects the data. The Electron widget stays on the desktop. They exchange only a sanitized usage snapshot over the loopback address. API keys, cookies, and login credentials are never sent. Each service keeps its own billing period; the UI does not merge them into one "this month".
 
@@ -21,9 +21,10 @@ Desktop widget:
 ## Features
 
 - Chrome / Edge Manifest V3 extension plus a lightweight, borderless Electron widget.
-- Tracks DeepSeek, the Kimi / Moonshot open platform, a Cursor subscription, and Grok Bot, each with its own period.
+- Tracks DeepSeek, the Kimi / Moonshot open platform, a Cursor subscription, Grok Bot, and NotebookLM, each with its own period.
 - DeepSeek and Kimi can be read from a logged-in console session. An API key is optional, and is used for a more stable balance.
 - Cursor and Grok Bot reuse the `cursor.com` login cookie in the same browser.
+- NotebookLM reuses your Google login session on `notebooklm.google.com` (or `notebook.google.com`) in the same browser.
 - The widget listens on `127.0.0.1:47891`. On the same machine the extension pairs automatically; a sync token is only a manual fallback.
 - Demo mode can generate a realistic snapshot and push it to the widget.
 
@@ -74,6 +75,7 @@ ai-usage-tracker/
 | Kimi / Moonshot open platform | Calendar month in Beijing time | A signed-in session at `platform.kimi.com` or `platform.moonshot.cn` (international: `platform.kimi.ai`) can read the balance and this month's spend. An API key is optional, and is used for a more stable balance. An enterprise Admin Key that starts with `sk-admin-` can also pull the official daily bill (1 CNY = 100,000 units). | If there is no key and no console session, the UI asks you to open and sign in to the open-platform console. A personal key has no official monthly-spend API, so spend still prefers the console session. With an official balance but no console login, spend is estimated from daily balance snapshots. |
 | Cursor subscription | Your subscription cycle (not a calendar month) | Reuses the `cursor.com` login cookie. Shows the cycle start and end, Included (Cursor) and Others (third-party) progress, and On-Demand spend. The foot of the card can expand sanitized diagnostics. | If you are signed out or fields are missing, the UI explains that and does not mix Cursor's two pools with Grok Bot. A 0% value still renders. |
 | Grok Bot | Its own weekly quota cycle | Reuses the same `cursor.com` session, and reads this week's used percent and the next reset time (shown in Beijing time). | Unofficial API. On failure or empty fields, the UI points you to "Grok Bot settings → Usage & billing" (or [cursor.com/dashboard](https://cursor.com/dashboard)). It never invents a number. |
+| NotebookLM | Independent 5-hour rolling and weekly quota windows | Reuses your Google session on `notebook.google.com` / `notebooklm.google.com` to read live compute usage (5-hour and weekly used percentages plus next reset time). | Unofficial API. If compute metering is not enabled on the account, falls back to notebook capacity (created notebooks / account limit). Never invents numbers when signed out or unavailable. |
 
 Notes:
 
@@ -81,6 +83,7 @@ Notes:
 - DeepSeek does not require an API key first: open and sign in at least once at [platform.deepseek.com](https://platform.deepseek.com).
 - The Kimi open platform does not require an API key first: open and sign in at least once at [platform.kimi.com](https://platform.kimi.com) or [platform.moonshot.cn](https://platform.moonshot.cn) (international: [platform.kimi.ai](https://platform.kimi.ai)).
 - Cursor and Grok Bot need you to be signed in to [cursor.com](https://cursor.com) in the **same browser**.
+- NotebookLM needs you to be signed in to [notebooklm.google.com](https://notebooklm.google.com) (or [notebook.google.com](https://notebook.google.com)) in the **same browser**.
 
 ## Security
 

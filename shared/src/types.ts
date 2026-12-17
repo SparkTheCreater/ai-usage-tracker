@@ -1,4 +1,4 @@
-/** 四家服务共用的归一化用量快照类型。 */
+/** 各家服务共用的归一化用量快照类型。 */
 
 export const SHANGHAI_TIMEZONE = "Asia/Shanghai" as const;
 export const SHANGHAI_OFFSET_SECONDS = 8 * 60 * 60;
@@ -16,13 +16,15 @@ export type ProviderId =
   | "deepseek"
   | "moonshot"
   | "cursor"
-  | "grok-bot";
+  | "grok-bot"
+  | "notebooklm";
 
 export const PROVIDER_TITLES: Record<ProviderId, string> = {
   deepseek: "DeepSeek",
   moonshot: "Kimi / Moonshot 开放平台",
   cursor: "Cursor 订阅",
   "grok-bot": "Grok Bot",
+  notebooklm: "NotebookLM",
 };
 
 export const PROVIDER_ORDER: ProviderId[] = [
@@ -30,9 +32,14 @@ export const PROVIDER_ORDER: ProviderId[] = [
   "moonshot",
   "cursor",
   "grok-bot",
+  "notebooklm",
 ];
 
-export type PeriodKind = "calendar-month" | "subscription-cycle" | "weekly-quota";
+export type PeriodKind =
+  | "calendar-month"
+  | "subscription-cycle"
+  | "weekly-quota"
+  | "rolling-quota";
 
 export type CardStatus =
   | "ok"

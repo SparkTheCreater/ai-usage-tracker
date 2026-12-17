@@ -17,7 +17,7 @@ function elements() {
 }
 
 describe("小组件状态渲染", () => {
-  it("有快照时渲染四行，并同步透明度与置顶按钮", () => {
+  it("有快照时渲染五行，并同步透明度与置顶按钮", () => {
     const els = elements();
     renderWidgetState(els, {
       snapshot: generateDemoSnapshot(now),
@@ -26,6 +26,8 @@ describe("小组件状态渲染", () => {
     });
     expect(els.cardsEl.innerHTML).toContain("¥47.32");
     expect(els.cardsEl.innerHTML).toContain("71%");
+    expect(els.cardsEl.innerHTML).toContain("NotebookLM");
+    expect(els.cardsEl.innerHTML).toContain("28%");
     expect(els.updatedEl.textContent).toContain("12/1");
     expect(els.syncEl.classList.contains("ok")).toBe(true);
     expect(els.opacityEl.value).toBe("80");

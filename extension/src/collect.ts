@@ -8,6 +8,7 @@ import {
   collectDeepSeek,
   collectGrokBot,
   collectMoonshot,
+  collectNotebookLM,
 } from "./adapters/index.js";
 import {
   loadCache,
@@ -28,7 +29,7 @@ export async function collectUsage(
 
   const cache = await loadCache();
   const kimiSession = await loadKimiConsoleSession();
-  const [deepseek, moonshot, cursor, grok] = await Promise.all([
+  const [deepseek, moonshot, cursor, grok, notebooklm] = await Promise.all([
     collectDeepSeek({
       apiKey: settings.deepseekApiKey,
       history: cache.deepseekHistory,
@@ -42,6 +43,7 @@ export async function collectUsage(
     }),
     collectCursor(now),
     collectGrokBot(now),
+    collectNotebookLM(now),
   ]);
 
   await saveCache({
@@ -52,6 +54,6 @@ export async function collectUsage(
   return {
     version: SNAPSHOT_VERSION,
     generatedAt: now.toISOString(),
-    cards: [deepseek.card, moonshot.card, cursor, grok],
+    cards: [deepseek.card, moonshot.card, cursor, grok, notebooklm],
   };
 }

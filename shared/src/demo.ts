@@ -10,12 +10,17 @@ function addDays(date: Date, days: number): Date {
   return new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
 }
 
+function addHours(date: Date, hours: number): Date {
+  return new Date(date.getTime() + hours * 60 * 60 * 1000);
+}
+
 /** 生成贴近真实数据的演示快照，便于插件与桌面小组件预览完整界面。 */
 export function generateDemoSnapshot(now: Date = new Date()): UsageSnapshot {
   const month = getShanghaiCalendarMonth(now);
   const cursorStart = addDays(now, -18);
   const cursorEnd = addDays(now, 12);
   const grokReset = addDays(now, 3);
+  const notebookReset = addHours(now, 3);
 
   return {
     version: SNAPSHOT_VERSION,
@@ -92,6 +97,28 @@ export function generateDemoSnapshot(now: Date = new Date()): UsageSnapshot {
             label: "下次重置",
             kind: "datetime",
             text: formatShanghaiDateTime(grokReset),
+          },
+        ],
+        updatedAt: now.toISOString(),
+      }),
+      makeCard("notebooklm", {
+        status: "ok",
+        unofficial: true,
+        period: {
+          start: addHours(notebookReset, -5).toISOString(),
+          end: notebookReset.toISOString(),
+          timeZone: SHANGHAI_TIMEZONE,
+          kind: "rolling-quota",
+          label: `重置 ${formatShanghaiDateTime(notebookReset)}`,
+        },
+        metrics: [
+          { id: "rolling-quota", label: "5小时额度", kind: "progress", percent: 28 },
+          { id: "weekly-quota", label: "本周额度", kind: "progress", percent: 9 },
+          {
+            id: "reset",
+            label: "下次重置",
+            kind: "datetime",
+            text: formatShanghaiDateTime(notebookReset),
           },
         ],
         updatedAt: now.toISOString(),

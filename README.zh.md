@@ -2,9 +2,9 @@
 
 [English](README.md) | 中文
 
-同时查看 DeepSeek、Kimi、Cursor 订阅和 Grok Bot 的用量，并把同一份结果放到本机桌面小组件上。
+同时查看 DeepSeek、Kimi、Cursor 订阅、Grok Bot 和 NotebookLM 的用量，并把同一份结果放到本机桌面小组件上。
 
-浏览器插件负责采集，桌面小组件负责常驻展示。两端只通过本机回环地址交换已经脱敏的用量快照，不会传输 API Key、Cookie 或登录凭证。四家服务使用各自独立的计费周期，界面上不会把它们混成同一个「本月」。
+浏览器插件负责采集，桌面小组件负责常驻展示。两端只通过本机回环地址交换已经脱敏的用量快照，不会传输 API Key、Cookie 或登录凭证。各家服务使用各自独立的计费周期，界面上不会把它们混成同一个「本月」。
 
 浏览器插件弹窗：
 
@@ -21,9 +21,10 @@
 ## 功能
 
 - Chrome / Edge Manifest V3 浏览器插件，以及轻量无边框的 Electron 桌面小组件。
-- 同时追踪 DeepSeek、Kimi / Moonshot 开放平台、Cursor 订阅和 Grok Bot，各家周期互不混用。
+- 同时追踪 DeepSeek、Kimi / Moonshot 开放平台、Cursor 订阅、Grok Bot 和 NotebookLM，各家周期互不混用。
 - DeepSeek 和 Kimi 可通过已登录的控制台会话读取；API Key 可选，用于更稳定地显示余额。
 - Cursor 和 Grok Bot 复用同一浏览器里的 `cursor.com` 登录 Cookie。
+- NotebookLM 复用同一浏览器里的 `notebooklm.google.com`（或 `notebook.google.com`）Google 登录态。
 - 小组件监听 `127.0.0.1:47891`。同一台电脑上的插件会自动配对，同步 Token 只作为手动备选。
 - 打开演示模式即可生成贴近真实数据的模拟快照，并同步到桌面小组件。
 
@@ -66,7 +67,7 @@ ai-usage-tracker/
   desktop-widget/    Electron 轻量无边框桌面小组件
 ```
 
-## 四家数据怎么算
+## 各家数据怎么算
 
 | 服务 | 周期 | 如何取值 | 降级策略 |
 | --- | --- | --- | --- |
@@ -74,6 +75,7 @@ ai-usage-tracker/
 | Kimi / Moonshot 开放平台 | 北京时间自然月 | 已登录 `platform.kimi.com` 或 `platform.moonshot.cn`（国际站为 `platform.kimi.ai`）即可读取余额和本月花费。API Key 可选，用于更稳定地显示余额。以 `sk-admin-` 开头的企业认证 Admin Key 还可拉取官方日账单（1 元 = 100,000 单位） | 既没有 Key 也未登录控制台时，提示先打开并登录开放平台控制台。个人普通 Key 没有官方月消费接口，本月花费仍优先走控制台会话。未登录且只有官方余额时，用每日余额快照估算花费 |
 | Cursor 订阅 | 你的订阅周期（不是自然月） | 复用 `cursor.com` 登录 Cookie，展示周期起止、Included（Cursor）与 Others（第三方）两条进度条，以及 On-Demand 按需计费。卡片底部可展开脱敏诊断信息 | 未登录或字段缺失时显示说明，不把 Cursor 的月度双池和 Grok Bot 混在一起。0% 也会正常渲染 |
 | Grok Bot | 独立的周额度周期 | 复用同一套 `cursor.com` 登录态，读取本周已用比例和下次重置时间（按北京时间显示） | 非官方接口。失败或字段为空时，提示到「Grok Bot 设置 → Usage & billing」（或 [cursor.com/dashboard](https://cursor.com/dashboard)）查看，绝不编造数字 |
+| NotebookLM | 独立的 5 小时滚动窗口与周额度周期 | 复用同一浏览器的 Google 登录态访问 `notebook.google.com` / `notebooklm.google.com`，读取实时算力用量（5 小时与本周已用比例及下次重置时间） | 非官方接口。账号未启用算力计量时，自动回退展示笔记本容量（已建笔记本数 / 账号上限）。未登录或接口异常时显示引导文案，绝不编造数字 |
 
 补充说明：
 
@@ -81,6 +83,7 @@ ai-usage-tracker/
 - DeepSeek 不必先填 API Key：至少打开并登录一次 [platform.deepseek.com](https://platform.deepseek.com)，插件会读取控制台会话中的余额和本月花费。
 - Kimi 开放平台不必先填 API Key：至少打开并登录一次 [platform.kimi.com](https://platform.kimi.com) 或 [platform.moonshot.cn](https://platform.moonshot.cn)（国际站为 [platform.kimi.ai](https://platform.kimi.ai)）。
 - Cursor 和 Grok Bot 需要在**同一个浏览器**里登录 [cursor.com](https://cursor.com)。
+- NotebookLM 需要在**同一个浏览器**里登录 [notebooklm.google.com](https://notebooklm.google.com)（或 [notebook.google.com](https://notebook.google.com)）。
 
 ## 安全约定
 
