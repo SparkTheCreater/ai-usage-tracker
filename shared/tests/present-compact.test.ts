@@ -36,6 +36,15 @@ describe("精简展示", () => {
         label: "重置 2026年12月4日 13:53",
       }),
     ).toBe("12/4 13:53");
+    expect(
+      formatCompactPeriod({
+        start: "2026-12-17T04:47:50.000Z",
+        end: "2026-12-17T09:47:50.000Z",
+        timeZone: "Asia/Shanghai",
+        kind: "quota-window",
+        label: "重置 2026年12月17日 17:47",
+      }),
+    ).toBe("12/17 17:47");
     expect(formatCompactDateTime(new Date("2026-12-01T07:38:00.000Z"))).toBe("12/1 15:38");
     expect(formatCompactDate(new Date("2026-12-01T07:38:00.000Z"))).toBe("12/1");
     expect(formatCompactDate(new Date("2026-11-30T16:00:00.000Z"))).toBe("12/1");
@@ -46,6 +55,19 @@ describe("精简展示", () => {
     expect(compactProviderTitle(makeCard("moonshot"))).toBe("Kimi");
     expect(compactProviderTitle(makeCard("cursor", { title: "Cursor Pro+" }))).toBe("Cursor Pro+");
     expect(compactProviderTitle(makeCard("grok-bot"))).toBe("Grok Bot");
+    expect(compactProviderTitle(makeCard("antigravity"))).toBe("Antigravity");
+    expect(compactMetricLabel({ id: "gemini-weekly", label: "Gemini 周额度", kind: "progress" })).toBe(
+      "Gemini 周",
+    );
+    expect(compactMetricLabel({ id: "gemini-5h", label: "Gemini 5小时", kind: "progress" })).toBe(
+      "Gemini 5h",
+    );
+    expect(compactMetricLabel({ id: "3p-weekly", label: "Claude / GPT 周额度", kind: "progress" })).toBe(
+      "Claude/GPT 周",
+    );
+    expect(compactMetricLabel({ id: "3p-5h", label: "Claude / GPT 5小时", kind: "progress" })).toBe(
+      "Claude/GPT 5h",
+    );
     expect(compactMetricLabel({ id: "auto-pool", label: "Included（Cursor）", kind: "progress" })).toBe(
       "Included",
     );
@@ -134,19 +156,20 @@ describe("精简展示", () => {
     expect(html).not.toContain("第三方");
   });
 
-  it("无快照或缺少某家服务时仍渲染四行骨架，而不是单独一个破折号", () => {
+  it("无快照或缺少某家服务时仍渲染五行骨架，而不是单独一个破折号", () => {
     const empty = renderCompactSheetHtml([]);
     expect(empty).toContain("DeepSeek");
     expect(empty).toContain("Kimi");
     expect(empty).toContain("Cursor");
     expect(empty).toContain("Grok Bot");
-    expect(empty.match(/class="row"/g)?.length).toBe(4);
+    expect(empty).toContain("Antigravity");
+    expect(empty.match(/class="row"/g)?.length).toBe(5);
     expect(empty).not.toBe('<div class="row"><div class="fallback">—</div></div>');
     expect(empty).toContain('class="name">DeepSeek<');
     expect(empty).toContain('class="fallback">—<');
 
     const fromNull = renderCompactSheetHtml(undefined);
-    expect(fromNull.match(/class="row"/g)?.length).toBe(4);
+    expect(fromNull.match(/class="row"/g)?.length).toBe(5);
 
     const partial = renderCompactSheetHtml([
       makeCard("deepseek", {
@@ -158,12 +181,14 @@ describe("精简展示", () => {
     expect(partial).toContain("Kimi");
     expect(partial).toContain("Cursor");
     expect(partial).toContain("Grok Bot");
-    expect(partial.match(/class="row"/g)?.length).toBe(4);
+    expect(partial).toContain("Antigravity");
+    expect(partial.match(/class="row"/g)?.length).toBe(5);
     expect(ensureCompactSheetCards([]).map((card) => card.id)).toEqual([
       "deepseek",
       "moonshot",
       "cursor",
       "grok-bot",
+      "antigravity",
     ]);
   });
 });

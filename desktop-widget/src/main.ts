@@ -18,6 +18,7 @@ import {
   type WidgetConfig,
   type WidgetStore,
 } from "./persist.js";
+import { collectAntigravityLocal } from "./antigravity.js";
 import { createSyncServer, type SyncServer } from "./sync-server.js";
 import {
   WIDGET_WINDOW_HEIGHT_PX,
@@ -244,6 +245,7 @@ async function start(): Promise<void> {
         await store.saveSnapshot(incoming);
         broadcast();
       },
+      getAntigravityCard: () => collectAntigravityLocal(),
     });
   } catch (error) {
     lastError =

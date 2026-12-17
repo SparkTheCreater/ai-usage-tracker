@@ -2,7 +2,7 @@
 
 English | [中文](README.zh.md)
 
-See DeepSeek, Kimi, Cursor, and Grok Bot usage in one place, and keep the same numbers on a desktop widget.
+See DeepSeek, Kimi, Cursor, Grok Bot, and Antigravity usage in one place, and keep the same numbers on a desktop widget.
 
 The browser extension collects the data. The Electron widget stays on the desktop. They exchange only a sanitized usage snapshot over the loopback address. API keys, cookies, and login credentials are never sent. Each service keeps its own billing period; the UI does not merge them into one "this month".
 
@@ -21,9 +21,10 @@ Desktop widget:
 ## Features
 
 - Chrome / Edge Manifest V3 extension plus a lightweight, borderless Electron widget.
-- Tracks DeepSeek, the Kimi / Moonshot open platform, a Cursor subscription, and Grok Bot, each with its own period.
+- Tracks DeepSeek, the Kimi / Moonshot open platform, a Cursor subscription, Grok Bot, and Antigravity, each with its own period.
 - DeepSeek and Kimi can be read from a logged-in console session. An API key is optional, and is used for a more stable balance.
 - Cursor and Grok Bot reuse the `cursor.com` login cookie in the same browser.
+- Antigravity reads local quota usage through the desktop widget via the official `agy usage --json` CLI, with no extra API key required.
 - The widget listens on `127.0.0.1:47891`. On the same machine the extension pairs automatically; a sync token is only a manual fallback.
 - Demo mode can generate a realistic snapshot and push it to the widget.
 
@@ -74,6 +75,7 @@ ai-usage-tracker/
 | Kimi / Moonshot open platform | Calendar month in Beijing time | A signed-in session at `platform.kimi.com` or `platform.moonshot.cn` (international: `platform.kimi.ai`) can read the balance and this month's spend. An API key is optional, and is used for a more stable balance. An enterprise Admin Key that starts with `sk-admin-` can also pull the official daily bill (1 CNY = 100,000 units). | If there is no key and no console session, the UI asks you to open and sign in to the open-platform console. A personal key has no official monthly-spend API, so spend still prefers the console session. With an official balance but no console login, spend is estimated from daily balance snapshots. |
 | Cursor subscription | Your subscription cycle (not a calendar month) | Reuses the `cursor.com` login cookie. Shows the cycle start and end, Included (Cursor) and Others (third-party) progress, and On-Demand spend. The foot of the card can expand sanitized diagnostics. | If you are signed out or fields are missing, the UI explains that and does not mix Cursor's two pools with Grok Bot. A 0% value still renders. |
 | Grok Bot | Its own weekly quota cycle | Reuses the same `cursor.com` session, and reads this week's used percent and the next reset time (shown in Beijing time). | Unofficial API. On failure or empty fields, the UI points you to "Grok Bot settings → Usage & billing" (or [cursor.com/dashboard](https://cursor.com/dashboard)). It never invents a number. |
+| Antigravity | Rolling 5-hour and weekly quota windows | The desktop widget runs `agy usage --json` locally and exposes only the normalized card over `127.0.0.1:47891/api/antigravity` (`X-Sync-Token` protected). Shows Gemini and Claude / GPT 5-hour and weekly usage bars plus the next reset time in Beijing time. | If the desktop widget is not running, or `agy` is not installed or signed in, the UI explains what is needed and never invents a number. |
 
 Notes:
 
@@ -81,6 +83,7 @@ Notes:
 - DeepSeek does not require an API key first: open and sign in at least once at [platform.deepseek.com](https://platform.deepseek.com).
 - The Kimi open platform does not require an API key first: open and sign in at least once at [platform.kimi.com](https://platform.kimi.com) or [platform.moonshot.cn](https://platform.moonshot.cn) (international: [platform.kimi.ai](https://platform.kimi.ai)).
 - Cursor and Grok Bot need you to be signed in to [cursor.com](https://cursor.com) in the **same browser**.
+- Antigravity requires the desktop widget to be running locally and the Antigravity CLI (`agy`) to be installed and signed in.
 
 ## Security
 
@@ -119,6 +122,9 @@ Sign in at `platform.kimi.com` or `platform.moonshot.cn` (international: `platfo
 
 **Cursor or Grok Bot shows as unavailable**  
 Sign in to `cursor.com` in the same browser and try again. Grok Bot uses an unofficial API; if that API changes, trust the client settings page or the dashboard.
+
+**Antigravity shows as unavailable or not logged in**  
+Make sure the desktop widget is running on the same machine, and verify `agy usage --json` succeeds in your terminal. You can also set `AI_USAGE_TRACKER_AGY_BIN` if `agy` is installed in a custom path.
 
 **Port 47891 is already in use**  
 The widget reports that it cannot listen on that port. Close the process that is using it and start the widget again. The extension only pushes to this fixed port.

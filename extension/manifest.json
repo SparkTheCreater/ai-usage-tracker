@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "AI 用量追踪",
   "version": "0.1.0",
-  "description": "查看 DeepSeek、Kimi、Cursor 与 Grok Bot 的订阅用量与花费",
+  "description": "查看 DeepSeek、Kimi、Cursor、Grok Bot 与 Antigravity 的订阅用量与花费",
   "action": {
     "default_popup": "popup.html",
     "default_title": "AI 用量追踪",
