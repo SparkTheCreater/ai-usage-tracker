@@ -46,20 +46,36 @@ export interface ResetReminder
   message: string;
 }
 
+function normalizeAllowedNumber(
+  value: unknown,
+  allowed: readonly number[],
+  fallback: number,
+): number
+{
+  if (typeof value !== "number" && typeof value !== "string")
+  {
+    return fallback;
+  }
+  const numeric = Number(value);
+  return Number.isFinite(numeric) && allowed.includes(numeric) ? numeric : fallback;
+}
+
 export function normalizeResetReminderLeadHours(value: unknown): number
 {
-  const numeric = Number(value);
-  return (RESET_REMINDER_LEAD_HOURS as readonly number[]).includes(numeric)
-    ? numeric
-    : DEFAULT_RESET_REMINDER_LEAD_HOURS;
+  return normalizeAllowedNumber(
+    value,
+    RESET_REMINDER_LEAD_HOURS,
+    DEFAULT_RESET_REMINDER_LEAD_HOURS,
+  );
 }
 
 export function normalizeResetReminderRemainingThreshold(value: unknown): number
 {
-  const numeric = Number(value);
-  return (RESET_REMINDER_REMAINING_THRESHOLD_PERCENTS as readonly number[]).includes(numeric)
-    ? numeric
-    : DEFAULT_RESET_REMINDER_REMAINING_THRESHOLD_PERCENT;
+  return normalizeAllowedNumber(
+    value,
+    RESET_REMINDER_REMAINING_THRESHOLD_PERCENTS,
+    DEFAULT_RESET_REMINDER_REMAINING_THRESHOLD_PERCENT,
+  );
 }
 
 function clampPercent(value: number): number

@@ -122,7 +122,7 @@
             邮件提醒 Webhook URL
             <input id="emailReminderWebhookUrl" type="url" autocomplete="off" placeholder="https://你的中转服务地址（留空关闭）" />
           </label>
-          <p class="hint">可选。开启邮件提醒后，插件会把提醒 POST 到这个 URL，请求体为 JSON：{subject, text, reminders}，由你自己的中转服务发送邮件。插件本身不直连 SMTP，也不会保存邮箱密码；URL 不要带账号密码。</p>
+          <p class="hint">可选。开启邮件提醒后，插件会把提醒 POST 到这个 URL，请求体为 JSON：{subject, text, reminders}，由你自己的中转服务发送邮件。插件本身不直连 SMTP，也不会保存邮箱密码；URL 不要带账号密码。地址不合法（非 http/https 或带账号密码）将拒绝保存。</p>
         </div>
 
         <div class="actions">

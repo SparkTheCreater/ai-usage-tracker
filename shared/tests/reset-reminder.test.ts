@@ -70,6 +70,19 @@ describe("重置提醒评估器", () =>
     expect(normalizeResetReminderRemainingThreshold(undefined)).toBe(50);
   });
 
+  it("布尔与非数值类型不被 Number 强制转换进允许集", () =>
+  {
+    const coerceOnlyValues: unknown[] = [true, false, null, undefined, {}, [], [24], [50]];
+    for (const value of coerceOnlyValues)
+    {
+      expect(normalizeResetReminderLeadHours(value)).toBe(24);
+      expect(normalizeResetReminderRemainingThreshold(value)).toBe(50);
+    }
+    expect(normalizeResetReminderLeadHours(Number.NaN)).toBe(24);
+    expect(normalizeResetReminderLeadHours(Number.POSITIVE_INFINITY)).toBe(24);
+    expect(normalizeResetReminderRemainingThreshold(Number.NaN)).toBe(50);
+  });
+
   it("提前量与剩余阈值刚好等于边界时触发", () =>
   {
     const exactlyLead = makeCard({

@@ -95,6 +95,37 @@ export function normalizeRefreshInterval(value: unknown): number {
   return allowed.includes(numeric) ? numeric : 15;
 }
 
+export function normalizeEmailReminderWebhookUrl(value: unknown): string
+{
+  if (typeof value !== "string")
+  {
+    return "";
+  }
+  const trimmed = value.trim();
+  if (!trimmed)
+  {
+    return "";
+  }
+  let url: URL;
+  try
+  {
+    url = new URL(trimmed);
+  }
+  catch
+  {
+    return "";
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:")
+  {
+    return "";
+  }
+  if (url.username || url.password)
+  {
+    return "";
+  }
+  return trimmed;
+}
+
 export async function loadSettings(): Promise<ExtensionSettings> {
   const stored = await chrome.storage.local.get([...SETTINGS_KEYS]);
   return {
@@ -114,7 +145,7 @@ export async function loadSettings(): Promise<ExtensionSettings> {
     resetReminderRemainingThresholdPercent: normalizeResetReminderRemainingThreshold(
       stored.resetReminderRemainingThresholdPercent,
     ),
-    emailReminderWebhookUrl: String(stored.emailReminderWebhookUrl || "").trim(),
+    emailReminderWebhookUrl: normalizeEmailReminderWebhookUrl(stored.emailReminderWebhookUrl),
   };
 }
 
@@ -132,7 +163,7 @@ export async function saveSettings(settings: ExtensionSettings): Promise<void> {
     resetReminderRemainingThresholdPercent: normalizeResetReminderRemainingThreshold(
       settings.resetReminderRemainingThresholdPercent,
     ),
-    emailReminderWebhookUrl: String(settings.emailReminderWebhookUrl || "").trim(),
+    emailReminderWebhookUrl: normalizeEmailReminderWebhookUrl(settings.emailReminderWebhookUrl),
   });
 }
 

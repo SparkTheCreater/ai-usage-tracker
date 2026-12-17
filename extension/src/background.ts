@@ -52,7 +52,8 @@ async function refreshAndStore(): Promise<UsageSnapshot> {
     lastSyncOk: sync.ok,
     lastSyncError: sync.ok ? "" : sync.message,
   });
-  await sendResetReminders(snapshot, settings);
+  const latestSettings = await loadSettings();
+  await sendResetReminders(snapshot, latestSettings);
   return snapshot;
 }
 

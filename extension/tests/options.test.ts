@@ -431,3 +431,51 @@ describe("选项页", () => {
       }),
     );
   });
+
+  it("提交带凭据的 Webhook URL 时拒绝保存并提示错误", async () =>
+  {
+    const nodes = installDocument([
+      "form",
+      "status",
+      "deepseekApiKey",
+      "moonshotApiKey",
+      "demoMode",
+      "syncToken",
+      "refreshIntervalMinutes",
+      "resetReminderPopupEnabled",
+      "resetReminderLeadHours",
+      "resetReminderRemainingThresholdPercent",
+      "emailReminderWebhookUrl",
+      "diagnostics",
+      "diagnosticsBody",
+    ]);
+    const local = storageArea({
+      syncToken: "token-1",
+      refreshIntervalMinutes: 15,
+    });
+    const sendMessage = vi.fn(async () => ({}));
+    vi.stubGlobal("chrome", {
+      storage: { local, session: undefined },
+      runtime: { sendMessage },
+    });
+    await import("../src/options/options.js");
+    await vi.waitFor(() =>
+    {
+      expect(nodes.syncToken.value).toBe("token-1");
+    });
+    local.set.mockClear();
+    nodes.emailReminderWebhookUrl.value = "https://user:secret@relay.example.com/hook";
+    nodes.form.dispatch("submit", { preventDefault() {} });
+    expect(nodes.status.textContent).toContain("Webhook URL 不合法");
+    expect(nodes.status.textContent).not.toContain("已保存");
+    expect(local.set).not.toHaveBeenCalled();
+    expect(local.store.emailReminderWebhookUrl).toBeUndefined();
+    const settingsUpdatedCalls = sendMessage.mock.calls.filter(
+      (call) => (call[0] as { type?: string })?.type === "SETTINGS_UPDATED",
+    );
+    expect(settingsUpdatedCalls).toHaveLength(0);
+    nodes.emailReminderWebhookUrl.value = "ftp://relay.example.com/hook";
+    nodes.form.dispatch("submit", { preventDefault() {} });
+    expect(nodes.status.textContent).toContain("Webhook URL 不合法");
+    expect(local.set).not.toHaveBeenCalled();
+  });

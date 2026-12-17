@@ -5,7 +5,7 @@ import {
   PROVIDER_ORDER,
   type ProviderId,
 } from "@ai-usage-tracker/shared";
-import { loadSettings, normalizeRefreshInterval, saveSettings } from "../storage.js";
+import { loadSettings, normalizeEmailReminderWebhookUrl, normalizeRefreshInterval, saveSettings } from "../storage.js";
 import { fetchWidgetPairingToken } from "../sync.js";
 
 const form = document.getElementById("form") as HTMLFormElement;
@@ -93,6 +93,14 @@ async function hydrate(): Promise<void> {
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();
+  const rawWebhookUrl = emailReminderWebhookUrl?.value.trim() ?? "";
+  const normalizedWebhookUrl = normalizeEmailReminderWebhookUrl(rawWebhookUrl);
+  if (rawWebhookUrl && normalizedWebhookUrl !== rawWebhookUrl)
+  {
+    statusEl.textContent =
+      "邮件提醒 Webhook URL 不合法：请填写 http/https 地址，且不要包含账号密码。";
+    return;
+  }
   const enabledProviders = readSelectedProviders();
   if (enabledProviders.length === 0) {
     statusEl.textContent = "请至少选择一个要展示的 AI 工具。";
@@ -114,7 +122,7 @@ form.addEventListener("submit", (event) => {
     resetReminderRemainingThresholdPercent: normalizeResetReminderRemainingThreshold(
       resetReminderRemainingThresholdPercent?.value,
     ),
-    emailReminderWebhookUrl: emailReminderWebhookUrl?.value.trim() ?? "",
+    emailReminderWebhookUrl: normalizedWebhookUrl,
   };
   if (geminiAccountIndex) {
     geminiAccountIndex.value = settings.geminiAccountIndex;

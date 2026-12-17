@@ -7,6 +7,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.resetModules();
+  vi.doUnmock("../src/collect.js");
 });
 
 function storageArea(initial: Record<string, unknown> = {}) {
@@ -106,6 +107,33 @@ function qualifyingSnapshot()
     ],
     periodEnd: end.toISOString(),
   };
+}
+
+function installDeferredCollect(
+  snapshot: ReturnType<typeof qualifyingSnapshot>,
+  during: () => void,
+)
+{
+  let release!: () => void;
+  let entered!: () => void;
+  const waitRelease = new Promise<void>((resolve) =>
+  {
+    release = resolve;
+  });
+  const waitEntered = new Promise<void>((resolve) =>
+  {
+    entered = resolve;
+  });
+  vi.doMock("../src/collect.js", () => ({
+    collectUsage: async () =>
+    {
+      entered();
+      await waitRelease;
+      during();
+      return snapshot;
+    },
+  }));
+  return { entered: waitEntered, release };
 }
 
 describe("后台消息与刷新", () => {
@@ -238,5 +266,58 @@ describe("后台消息与刷新", () => {
     expect(response.snapshot.demo).toBe(true);
     expect(create).not.toHaveBeenCalled();
     expect(local.store.resetReminderNotified).toBeUndefined();
+  });
+
+  it("采集期间关闭弹窗后在途刷新不再发送提醒", async () =>
+  {
+    const snapshot = qualifyingSnapshot();
+    const storeHolder: { store?: Record<string, unknown> } = {};
+    const gate = installDeferredCollect(snapshot, () =>
+    {
+      if (storeHolder.store)
+      {
+        storeHolder.store.resetReminderPopupEnabled = false;
+      }
+    });
+    const create = vi.fn(async () => "notification-id");
+    const { listeners, local } = await bootBackground(
+      { syncToken: "token-1", resetReminderPopupEnabled: true },
+      { notificationCreate: create as (...args: unknown[]) => Promise<string> },
+    );
+    storeHolder.store = local.store;
+    const responsePromise = send(listeners, { type: "REFRESH" });
+    await gate.entered;
+    gate.release();
+    const response = await responsePromise;
+    expect(response.snapshot.cards).toHaveLength(1);
+    expect(create).not.toHaveBeenCalled();
+    expect(local.store.resetReminderNotified).toBeUndefined();
+  });
+
+  it("采集期间开启弹窗后在途刷新按最新设置发送提醒", async () =>
+  {
+    const snapshot = qualifyingSnapshot();
+    const storeHolder: { store?: Record<string, unknown> } = {};
+    const gate = installDeferredCollect(snapshot, () =>
+    {
+      if (storeHolder.store)
+      {
+        storeHolder.store.resetReminderPopupEnabled = true;
+      }
+    });
+    const create = vi.fn(async () => "notification-id");
+    const { listeners, local } = await bootBackground(
+      { syncToken: "token-1", resetReminderPopupEnabled: false },
+      { notificationCreate: create as (...args: unknown[]) => Promise<string> },
+    );
+    storeHolder.store = local.store;
+    const responsePromise = send(listeners, { type: "REFRESH" });
+    await gate.entered;
+    gate.release();
+    const response = await responsePromise;
+    expect(response.snapshot.cards).toHaveLength(1);
+    expect(create).toHaveBeenCalledTimes(1);
+    const notified = local.store.resetReminderNotified as Record<string, string>;
+    expect(notified[`popup:cursor:${snapshot.periodEnd}`]).toBeTypeOf("string");
   });
 });
