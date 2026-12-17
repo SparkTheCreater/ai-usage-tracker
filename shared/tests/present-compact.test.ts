@@ -38,6 +38,15 @@ describe("精简展示", () => {
     ).toBe("12/4 13:53");
     expect(
       formatCompactPeriod({
+        start: "2026-12-09T05:00:00.000Z",
+        end: "2026-12-09T10:00:00.000Z",
+        timeZone: "Asia/Shanghai",
+        kind: "quota-window",
+        label: "重置 2026年12月9日 18:00",
+      }),
+    ).toBe("12/9 18:00");
+    expect(
+      formatCompactPeriod({
         start: "2026-12-17T04:47:50.000Z",
         end: "2026-12-17T09:47:50.000Z",
         timeZone: "Asia/Shanghai",
@@ -56,6 +65,11 @@ describe("精简展示", () => {
     expect(compactProviderTitle(makeCard("cursor", { title: "Cursor Pro+" }))).toBe("Cursor Pro+");
     expect(compactProviderTitle(makeCard("grok-bot"))).toBe("Grok Bot");
     expect(compactProviderTitle(makeCard("antigravity"))).toBe("Antigravity");
+    expect(compactProviderTitle(makeCard("gemini-web"))).toBe("Gemini Web");
+    expect(compactProviderTitle(makeCard("gemini-web", { title: "Gemini Pro" }))).toBe("Gemini Pro");
+    expect(compactMetricLabel({ id: "five-hour-quota", label: "5小时额度", kind: "progress" })).toBe(
+      "5小时",
+    );
     expect(compactMetricLabel({ id: "gemini-weekly", label: "Gemini 周额度", kind: "progress" })).toBe(
       "Gemini 周",
     );
@@ -94,7 +108,7 @@ describe("精简展示", () => {
     ).toBeUndefined();
   });
 
-  it("渲染四家模块时只保留名称、金额、用量和日期，不含来源或诊断", () => {
+  it("渲染六家模块时只保留名称、金额、用量和日期，不含来源或诊断", () => {
     const html = renderCompactSheetHtml([
       makeCard("deepseek", {
         status: "ok",
@@ -156,20 +170,21 @@ describe("精简展示", () => {
     expect(html).not.toContain("第三方");
   });
 
-  it("无快照或缺少某家服务时仍渲染五行骨架，而不是单独一个破折号", () => {
+  it("无快照或缺少某家服务时仍渲染六行骨架，而不是单独一个破折号", () => {
     const empty = renderCompactSheetHtml([]);
     expect(empty).toContain("DeepSeek");
     expect(empty).toContain("Kimi");
     expect(empty).toContain("Cursor");
     expect(empty).toContain("Grok Bot");
     expect(empty).toContain("Antigravity");
-    expect(empty.match(/class="row"/g)?.length).toBe(5);
+    expect(empty).toContain("Gemini Web");
+    expect(empty.match(/class="row"/g)?.length).toBe(6);
     expect(empty).not.toBe('<div class="row"><div class="fallback">—</div></div>');
     expect(empty).toContain('class="name">DeepSeek<');
     expect(empty).toContain('class="fallback">—<');
 
     const fromNull = renderCompactSheetHtml(undefined);
-    expect(fromNull.match(/class="row"/g)?.length).toBe(5);
+    expect(fromNull.match(/class="row"/g)?.length).toBe(6);
 
     const partial = renderCompactSheetHtml([
       makeCard("deepseek", {
@@ -182,21 +197,24 @@ describe("精简展示", () => {
     expect(partial).toContain("Cursor");
     expect(partial).toContain("Grok Bot");
     expect(partial).toContain("Antigravity");
-    expect(partial.match(/class="row"/g)?.length).toBe(5);
+    expect(partial).toContain("Gemini Web");
+    expect(partial.match(/class="row"/g)?.length).toBe(6);
     expect(ensureCompactSheetCards([]).map((card) => card.id)).toEqual([
       "deepseek",
       "moonshot",
       "cursor",
       "grok-bot",
       "antigravity",
+      "gemini-web",
     ]);
   });
 });
 
-  it("无效周期只要求起止任一非法即空白，Cursor 空标题回退为 Cursor", () => {
-    expect(formatCompactPeriod({ start: "bad", end: "2026-12-01T00:00:00.000Z", timeZone: "Asia/Shanghai", kind: "calendar-month" })).toBe("");
-    expect(formatCompactPeriod({ start: "2026-12-01T00:00:00.000Z", end: "bad", timeZone: "Asia/Shanghai", kind: "calendar-month" })).toBe("");
+  it("无效周期只要求起止任一非法即空白，Cursor 与 Gemini Web 空标题回退默认名", () => {
+    expect(formatCompactPeriod({ start: "bad", end: "2026-12-01T00:00:00.000Z", timeZone: "Asia/Shanghai", kind: "calendar-month", label: "" })).toBe("");
+    expect(formatCompactPeriod({ start: "2026-12-01T00:00:00.000Z", end: "bad", timeZone: "Asia/Shanghai", kind: "calendar-month", label: "" })).toBe("");
     expect(compactProviderTitle({ ...makeCard("cursor"), title: "" })).toBe("Cursor");
+    expect(compactProviderTitle({ ...makeCard("gemini-web"), title: "" })).toBe("Gemini Web");
   });
 
   it("进度、文本与暂无数据的可见性和取值，以及 0% 进度条", () => {

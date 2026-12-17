@@ -21,6 +21,8 @@ export function generateDemoSnapshot(now: Date = new Date()): UsageSnapshot {
   const cursorEnd = addDays(now, 12);
   const grokReset = addDays(now, 3);
   const antigravityReset = addHours(now, 2);
+  const geminiFiveHourReset = addHours(now, 3);
+  const geminiWeeklyReset = addDays(now, 4);
 
   return {
     version: SNAPSHOT_VERSION,
@@ -120,6 +122,41 @@ export function generateDemoSnapshot(now: Date = new Date()): UsageSnapshot {
             label: "下次重置",
             kind: "datetime",
             text: formatShanghaiDateTime(antigravityReset),
+          },
+        ],
+        updatedAt: now.toISOString(),
+      }),
+      makeCard("gemini-web", {
+        status: "ok",
+        title: "Gemini Pro",
+        unofficial: true,
+        period: {
+          start: addHours(geminiFiveHourReset, -5).toISOString(),
+          end: geminiFiveHourReset.toISOString(),
+          timeZone: SHANGHAI_TIMEZONE,
+          kind: "quota-window",
+          label: `重置 ${formatShanghaiDateTime(geminiFiveHourReset)}`,
+        },
+        metrics: [
+          {
+            id: "five-hour-quota",
+            label: "5小时额度",
+            kind: "progress",
+            percent: 24,
+            note: `重置 ${formatShanghaiDateTime(geminiFiveHourReset)}`,
+          },
+          {
+            id: "weekly-quota",
+            label: "本周额度",
+            kind: "progress",
+            percent: 12,
+            note: `重置 ${formatShanghaiDateTime(geminiWeeklyReset)}`,
+          },
+          {
+            id: "reset",
+            label: "下次重置",
+            kind: "datetime",
+            text: formatShanghaiDateTime(geminiFiveHourReset),
           },
         ],
         updatedAt: now.toISOString(),

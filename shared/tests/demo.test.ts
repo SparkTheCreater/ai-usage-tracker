@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { generateDemoSnapshot } from "../src/demo.js";
 
 describe("演示快照", () => {
-  it("按给定时间生成五家供应商的完整预览数据，不把 On-Demand 写成 1", () => {
+  it("按给定时间生成六家供应商的完整预览数据，不把 On-Demand 写成 1", () => {
     const now = new Date("2026-12-01T08:00:00.000Z");
     const snapshot = generateDemoSnapshot(now);
     expect(snapshot.demo).toBe(true);
@@ -13,6 +13,7 @@ describe("演示快照", () => {
       "cursor",
       "grok-bot",
       "antigravity",
+      "gemini-web",
     ]);
 
     const moonshot = snapshot.cards.find((card) => card.id === "moonshot");
@@ -51,5 +52,14 @@ describe("演示快照", () => {
     expect(antigravity?.metrics.find((item) => item.id === "gemini-5h")?.percent).toBe(28);
     expect(antigravity?.metrics.find((item) => item.id === "3p-weekly")?.percent).toBe(19);
     expect(antigravity?.metrics.find((item) => item.id === "3p-5h")?.percent).toBe(12);
+
+    const gemini = snapshot.cards.find((card) => card.id === "gemini-web");
+    expect(gemini?.unofficial).toBe(true);
+    expect(gemini?.title).toBe("Gemini Pro");
+    expect(gemini?.period?.kind).toBe("quota-window");
+    expect(gemini?.period?.end).toBe(new Date(now.getTime() + 3 * hour).toISOString());
+    expect(gemini?.period?.start).toBe(new Date(now.getTime() - 2 * hour).toISOString());
+    expect(gemini?.metrics.find((item) => item.id === "five-hour-quota")?.percent).toBe(24);
+    expect(gemini?.metrics.find((item) => item.id === "weekly-quota")?.percent).toBe(12);
   });
 });

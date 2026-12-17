@@ -30,7 +30,10 @@ describe("本地持久化", () => {
     await store.saveSnapshot(snapshot);
     const loaded = await store.loadSnapshot();
     expect(loaded?.generatedAt).toBe(snapshot.generatedAt);
-    expect(loaded?.cards).toHaveLength(5);
+    expect(loaded?.cards).toHaveLength(6);
+    expect(loaded?.cards.map((card) => card.id)).toEqual(
+      expect.arrayContaining(["antigravity", "gemini-web"]),
+    );
   });
 
   it("拒绝把非法快照写入本地缓存", async () => {
