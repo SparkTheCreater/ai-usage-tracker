@@ -47,6 +47,9 @@ form.addEventListener("submit", (event) => {
     syncToken: syncToken.value.trim(),
     refreshIntervalMinutes: normalizeRefreshInterval(refreshIntervalMinutes.value),
   };
+  if (geminiAccountIndex) {
+    geminiAccountIndex.value = settings.geminiAccountIndex;
+  }
   void (async () => {
     await saveSettings(settings);
     await chrome.runtime.sendMessage({ type: "SETTINGS_UPDATED", settings });

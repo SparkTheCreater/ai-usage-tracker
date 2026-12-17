@@ -84,8 +84,9 @@ describe("Gemini Web 响应解析", () => {
     expect(parsed.usage.weekly?.remainingCredits).toBe("9001");
   });
 
-  it("支持 @defer 分片响应，以及大于 1 的比例封顶到 100%", () => {
-    const deferred = [
+  it("支持标准 GraphQL @defer 分片（path 为 [viewer] 与 [viewer, if_can_see_usage_limits]），以及大于 1 的比例封顶到 100%", () => {
+    // 兼容旧式/包装式 viewer 分片
+    const wrappedDeferred = [
       { data: { viewer: { status: { featureGates: { canSeeUsageLimits: true } } } }, path: [] },
       {
         data: {
@@ -109,13 +110,135 @@ describe("Gemini Web 响应解析", () => {
         path: ["viewer"],
       },
     ];
-    const parsed = parseGeminiWebUsageResponse(deferred);
-    expect(parsed.kind).toBe("ok");
-    if (parsed.kind !== "ok") {
+    const parsedWrapped = parseGeminiWebUsageResponse(wrappedDeferred);
+    expect(parsedWrapped.kind).toBe("ok");
+    if (parsedWrapped.kind !== "ok") {
       throw new Error("expected ok");
     }
-    expect(parsed.usage.fiveHour?.usedPercent).toBe(100);
-    expect(parsed.usage.weekly).toBeUndefined();
+    expect(parsedWrapped.usage.fiveHour?.usedPercent).toBe(100);
+    expect(parsedWrapped.usage.weekly).toBeUndefined();
+
+    // 标准 GraphQL @defer：path 为 ["viewer"] 时 data 直接承载 viewer 片段
+    const standardViewerDeferred = [
+      { data: { viewer: { status: { featureGates: { canSeeUsageLimits: true } } } }, path: [] },
+      {
+        data: {
+          if_can_see_usage_limits: {
+            rpcs: {
+              getUsageInfo: {
+                subscriptionTier: "TIER1",
+                pools: [
+                  {
+                    poolType: "GXU_FIVE_HOURLY",
+                    percentageUsed: 0.4,
+                    gxu: { windowRefreshesAt: "2026-12-09T10:00:00.000Z" },
+                  },
+                ],
+              },
+            },
+          },
+        },
+        path: ["viewer"],
+      },
+    ];
+    const parsedViewer = parseGeminiWebUsageResponse(standardViewerDeferred);
+    expect(parsedViewer.kind).toBe("ok");
+    if (parsedViewer.kind !== "ok") {
+      throw new Error("expected ok");
+    }
+    expect(parsedViewer.usage.fiveHour?.usedPercent).toBeCloseTo(40);
+    expect(parsedViewer.usage.subscriptionTier).toBe("TIER1");
+
+    // 标准 GraphQL @defer：path 为 ["viewer", "if_can_see_usage_limits"] 时 data 直接承载容器片段
+    const containerDeferred = [
+      { data: { viewer: { status: { featureGates: { canSeeUsageLimits: true } } } }, path: [] },
+      {
+        data: {
+          rpcs: {
+            getUsageInfo: {
+              subscriptionTier: "TIER2",
+              pools: [
+                {
+                  poolType: "GXU_WEEKLY",
+                  percentageUsed: 0.25,
+                  gxu: { windowRefreshesAt: "2026-12-12T10:00:00.000Z" },
+                },
+              ],
+            },
+          },
+        },
+        path: ["viewer", "if_can_see_usage_limits"],
+      },
+    ];
+    const parsedContainer = parseGeminiWebUsageResponse(containerDeferred);
+    expect(parsedContainer.kind).toBe("ok");
+    if (parsedContainer.kind !== "ok") {
+      throw new Error("expected ok");
+    }
+    expect(parsedContainer.usage.weekly?.usedPercent).toBeCloseTo(25);
+    expect(parsedContainer.usage.subscriptionTier).toBe("TIER2");
+  });
+
+  it("标准 @defer 下的权限拒绝、未登录与 canSeeUsageLimits=false 均按语义分类", () => {
+    // 标准 @defer path=["viewer"] 拒绝容器
+    expect(
+      parseGeminiWebUsageResponse([
+        { data: { viewer: { status: { featureGates: { canSeeUsageLimits: true } } } }, path: [] },
+        {
+          data: { if_can_see_usage_limits: null },
+          errors: [
+            {
+              path: ["viewer", "if_can_see_usage_limits", "rpcs", "getUsageInfo"],
+              extensions: { status: { code: 7 } },
+            },
+          ],
+          path: ["viewer"],
+        },
+      ]),
+    ).toEqual({ kind: "permission-denied" });
+
+    // 标准 @defer path=["viewer", "if_can_see_usage_limits"] data=null 拒绝
+    expect(
+      parseGeminiWebUsageResponse([
+        { data: { viewer: { status: { featureGates: { canSeeUsageLimits: true } } } }, path: [] },
+        {
+          data: null,
+          errors: [
+            {
+              path: ["viewer", "if_can_see_usage_limits", "rpcs", "getUsageInfo"],
+              extensions: { status: { code: 7 } },
+            },
+          ],
+          path: ["viewer", "if_can_see_usage_limits"],
+        },
+      ]),
+    ).toEqual({ kind: "permission-denied" });
+
+    // 标准 @defer path=["viewer"] data=null 未登录
+    expect(parseGeminiWebUsageResponse([{ data: null, path: ["viewer"] }])).toEqual({
+      kind: "unauthenticated",
+    });
+
+    // canSeeUsageLimits === false 且无 getUsageInfo：返回 no-windows 而非 invalid
+    expect(
+      parseGeminiWebUsageResponse([
+        { data: { viewer: { status: { featureGates: { canSeeUsageLimits: false } } } }, path: [] },
+      ]),
+    ).toEqual({ kind: "no-windows", usage: {} });
+
+    // canSeeUsageLimits === true 但容器为空：仍为 invalid
+    expect(
+      parseGeminiWebUsageResponse([
+        {
+          data: {
+            viewer: {
+              status: { featureGates: { canSeeUsageLimits: true } },
+              if_can_see_usage_limits: {},
+            },
+          },
+        },
+      ]),
+    ).toEqual({ kind: "invalid" });
   });
 
   it("正确区分无权限（gRPC 7/16）、未登录与结构变更", () => {

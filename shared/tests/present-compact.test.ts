@@ -86,7 +86,7 @@ describe("精简展示", () => {
     ).toBeUndefined();
   });
 
-  it("渲染四家模块时只保留名称、金额、用量和日期，不含来源或诊断", () => {
+  it("渲染五家模块时只保留名称、金额、用量和日期，不含来源或诊断", () => {
     const html = renderCompactSheetHtml([
       makeCard("deepseek", {
         status: "ok",

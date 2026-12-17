@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 describe("弹窗展示", () => {
-  it("有快照时渲染四家卡片，并根据同步状态点亮指示", async () => {
+  it("有快照时渲染五家卡片，并根据同步状态点亮指示", async () => {
     const nodes = installDocument(["cards", "updated", "sync", "refresh", "settings"]);
     const snapshot = generateDemoSnapshot(now);
     const sendMessage = vi.fn(async (message: { type: string }) => {

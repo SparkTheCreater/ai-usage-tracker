@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GEMINI_WEB_GUIDANCE, GEMINI_WEB_USAGE_URL } from "@ai-usage-tracker/shared";
+import { GEMINI_WEB_GUIDANCE } from "@ai-usage-tracker/shared";
 import {
   collectGeminiWeb,
   GEMINI_WEB_AUTH_EXPIRED_MESSAGE,
   GEMINI_WEB_NO_WINDOWS_MESSAGE,
   GEMINI_WEB_PARSE_ERROR_MESSAGE,
   GEMINI_WEB_RATE_LIMIT_MESSAGE,
+  GEMINI_WEB_REDIRECT_MESSAGE,
   GEMINI_WEB_VERIFICATION_MESSAGE,
 } from "../src/adapters/gemini-web.js";
 
@@ -28,7 +29,7 @@ function stubCookie(signedIn: boolean) {
 
 function textResponse(
   body: string,
-  options: { status?: number; headers?: Record<string, string>; url?: string } = {},
+  options: { status?: number; headers?: Record<string, string>; url?: string; type?: string } = {},
 ): Response {
   const res = new Response(body, {
     status: options.status ?? 200,
@@ -37,7 +38,21 @@ function textResponse(
   if (options.url) {
     Object.defineProperty(res, "url", { value: options.url });
   }
+  if (options.type) {
+    Object.defineProperty(res, "type", { value: options.type });
+  }
   return res;
+}
+
+function opaqueRedirectResponse(): Response {
+  return {
+    type: "opaqueredirect",
+    status: 0,
+    ok: false,
+    url: "",
+    headers: new Headers(),
+    text: vi.fn(async () => ""),
+  } as unknown as Response;
 }
 
 const VALID_NESTED_BODY = `)]}'
@@ -50,6 +65,9 @@ const DENIED_BODY = `)]}'
 [{"data":{"viewer":{"if_can_see_usage_limits":{"rpcs":{"getUsageInfo":null}}}},"errors":[
   {"path":["viewer","if_can_see_usage_limits","rpcs","getUsageInfo"],"extensions":{"status":{"code":7}}}
 ]}]`;
+
+const EMPTY_WINDOWS_BODY = `[{"data":{"viewer":{"rpcs":{"getUsageInfo":{"pools":[]}}}}}]`;
+const DISABLED_GATE_BODY = `[{"data":{"viewer":{"status":{"featureGates":{"canSeeUsageLimits":false}}}},"path":[]}]`;
 
 describe("Gemini Web 采集", () => {
   it("未检测到登录 Cookie 时直接返回引导文案，不发起网络请求", async () => {
@@ -66,7 +84,7 @@ describe("Gemini Web 采集", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("成功读取默认账号的 5 小时与每周额度，并附带脱敏诊断", async () => {
+  it("成功读取默认账号的 5 小时与每周额度，使用 redirect: manual 且不传递无效跨源 referrer", async () => {
     stubCookie(true);
     const fetchMock = vi.fn(async () => textResponse(VALID_NESTED_BODY));
     vi.stubGlobal("fetch", fetchMock);
@@ -87,11 +105,13 @@ describe("Gemini Web 采集", () => {
       ]),
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+    const requestInit = fetchMock.mock.calls[0]?.[1];
+    expect(requestInit).toMatchObject({
       method: "GET",
       credentials: "include",
-      referrer: GEMINI_WEB_USAGE_URL,
+      redirect: "manual",
     });
+    expect(requestInit).not.toHaveProperty("referrer");
   });
 
   it("默认账号返回权限拒绝（gRPC 7）时自动探测 /u/1 并成功读取", async () => {
@@ -118,27 +138,100 @@ describe("Gemini Web 采集", () => {
     );
   });
 
-  it("显式指定 accountIndex 时仅请求对应 /u/N，所有槽位被拒时返回失效提示", async () => {
+  it("多账号自动探测时，遇到免费账号无窗口或 canSeeUsageLimits=false 会继续探测 /u/1–/u/3", async () => {
     stubCookie(true);
-    const fetchMock = vi.fn(async () => textResponse(DENIED_BODY));
-    vi.stubGlobal("fetch", fetchMock);
+
+    // /u/0 返回空 pools，/u/1 返回 Pro 用量
+    const probeAfterEmpty = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/u/1/")) {
+        return textResponse(VALID_NESTED_BODY);
+      }
+      return textResponse(EMPTY_WINDOWS_BODY);
+    });
+    vi.stubGlobal("fetch", probeAfterEmpty);
+    const fromSlot1 = await collectGeminiWeb({ now });
+    expect(fromSlot1.status).toBe("ok");
+    expect(fromSlot1.diagnostics).toEqual(
+      expect.arrayContaining([
+        { path: "gemini.u_0.result", value: "no_windows" },
+        { path: "gemini.account_slot", value: "/u/1" },
+      ]),
+    );
+
+    // /u/0 返回 canSeeUsageLimits=false，/u/1 权限拒绝，/u/2 返回 Pro 用量
+    const probeAfterDisabledGate = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/u/2/")) {
+        return textResponse(VALID_NESTED_BODY);
+      }
+      if (url.includes("/u/1/")) {
+        return textResponse(DENIED_BODY);
+      }
+      return textResponse(DISABLED_GATE_BODY);
+    });
+    vi.stubGlobal("fetch", probeAfterDisabledGate);
+    const fromSlot2 = await collectGeminiWeb({ now });
+    expect(fromSlot2.status).toBe("ok");
+    expect(probeAfterDisabledGate).toHaveBeenCalledTimes(3);
+    expect(fromSlot2.diagnostics).toEqual(
+      expect.arrayContaining([
+        { path: "gemini.u_0.result", value: "no_windows" },
+        { path: "gemini.u_1.result", value: "permission_denied" },
+        { path: "gemini.account_slot", value: "/u/2" },
+      ]),
+    );
+
+    // /u/0 无窗口且其余槽位均无权限时，保留无窗口提示
+    const noWindowsThenDenied = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/u/")) {
+        return textResponse(DENIED_BODY);
+      }
+      return textResponse(DISABLED_GATE_BODY);
+    });
+    vi.stubGlobal("fetch", noWindowsThenDenied);
+    const noneFound = await collectGeminiWeb({ now });
+    expect(noneFound.status).toBe("unavailable");
+    expect(noneFound.message).toBe(GEMINI_WEB_NO_WINDOWS_MESSAGE);
+    expect(noWindowsThenDenied).toHaveBeenCalledTimes(4);
+  });
+
+  it("显式指定 accountIndex 时仅请求对应 /u/N，不跨槽位探测", async () => {
+    stubCookie(true);
+    const deniedFetch = vi.fn(async () => textResponse(DENIED_BODY));
+    vi.stubGlobal("fetch", deniedFetch);
 
     const specified = await collectGeminiWeb({ accountIndex: "6", now });
     expect(specified.status).toBe("unavailable");
     expect(specified.message).toBe(GEMINI_WEB_AUTH_EXPIRED_MESSAGE);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0]?.[0])).toContain("/u/6/");
+    expect(deniedFetch).toHaveBeenCalledTimes(1);
+    expect(String(deniedFetch.mock.calls[0]?.[0])).toContain("/u/6/");
 
-    fetchMock.mockClear();
+    const emptyFetch = vi.fn(async () => textResponse(EMPTY_WINDOWS_BODY));
+    vi.stubGlobal("fetch", emptyFetch);
+    const specifiedEmpty = await collectGeminiWeb({ accountIndex: "0", now });
+    expect(specifiedEmpty.status).toBe("unavailable");
+    expect(specifiedEmpty.message).toBe(GEMINI_WEB_NO_WINDOWS_MESSAGE);
+    expect(emptyFetch).toHaveBeenCalledTimes(1);
+    expect(String(emptyFetch.mock.calls[0]?.[0])).toContain("/u/0/");
+
+    deniedFetch.mockClear();
+    vi.stubGlobal("fetch", deniedFetch);
     const allDenied = await collectGeminiWeb({ now });
     expect(allDenied.status).toBe("unavailable");
     expect(allDenied.message).toBe(GEMINI_WEB_AUTH_EXPIRED_MESSAGE);
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(deniedFetch).toHaveBeenCalledTimes(4);
   });
 
-  it("遇到 Google 人机验证、登录重定向、HTML 页或 401/403 时返回对应提示", async () => {
+  it("在 Chrome MV3 opaqueredirect、显式 3xx、人机验证、HTML 登录页或 401/403 时返回清晰提示", async () => {
     stubCookie(true);
 
+    // 真实浏览器 redirect: "manual" 命中的 opaqueredirect
+    const opaque = opaqueRedirectResponse();
+    vi.stubGlobal("fetch", vi.fn(async () => opaque));
+    expect((await collectGeminiWeb({ now })).message).toBe(GEMINI_WEB_REDIRECT_MESSAGE);
+    expect(opaque.text).not.toHaveBeenCalled();
+
+    // 可读 302 Location 指向人机验证
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -150,6 +243,7 @@ describe("Gemini Web 采集", () => {
     );
     expect((await collectGeminiWeb({ now })).message).toBe(GEMINI_WEB_VERIFICATION_MESSAGE);
 
+    // 最终 URL 为人机验证
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -161,6 +255,7 @@ describe("Gemini Web 采集", () => {
     );
     expect((await collectGeminiWeb({ now })).message).toBe(GEMINI_WEB_VERIFICATION_MESSAGE);
 
+    // 可读 302 Location 指向账号登录
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -172,6 +267,18 @@ describe("Gemini Web 采集", () => {
     );
     expect((await collectGeminiWeb({ now })).message).toBe(GEMINI_WEB_AUTH_EXPIRED_MESSAGE);
 
+    // 其他 302 Location
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        textResponse("", {
+          status: 302,
+          headers: { location: "https://gemini.google.com/app" },
+        }),
+      ),
+    );
+    expect((await collectGeminiWeb({ now })).message).toBe(GEMINI_WEB_REDIRECT_MESSAGE);
+
     vi.stubGlobal("fetch", vi.fn(async () => textResponse("<!doctype html><title>Sign in</title>")));
     expect((await collectGeminiWeb({ now })).message).toBe(GEMINI_WEB_AUTH_EXPIRED_MESSAGE);
 
@@ -179,7 +286,7 @@ describe("Gemini Web 采集", () => {
     expect((await collectGeminiWeb({ now })).message).toBe(GEMINI_WEB_AUTH_EXPIRED_MESSAGE);
   });
 
-  it("处理 429、5xx、其他非 200 状态码、无额度窗口、结构变更与网络异常", async () => {
+  it("处理 429、5xx、其他非 200 状态码、未登录、结构变更与网络异常", async () => {
     stubCookie(true);
 
     vi.stubGlobal("fetch", vi.fn(async () => textResponse("", { status: 429 })));
@@ -190,14 +297,6 @@ describe("Gemini Web 采集", () => {
 
     vi.stubGlobal("fetch", vi.fn(async () => textResponse("", { status: 418 })));
     expect((await collectGeminiWeb({ now })).message).toContain("HTTP 418");
-
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () =>
-        textResponse(`[{"data":{"viewer":{"rpcs":{"getUsageInfo":{"pools":[]}}}}}]`),
-      ),
-    );
-    expect((await collectGeminiWeb({ now })).message).toBe(GEMINI_WEB_NO_WINDOWS_MESSAGE);
 
     vi.stubGlobal("fetch", vi.fn(async () => textResponse(`[{"data":{"viewer":null}}]`)));
     expect((await collectGeminiWeb({ now })).message).toBe(GEMINI_WEB_AUTH_EXPIRED_MESSAGE);

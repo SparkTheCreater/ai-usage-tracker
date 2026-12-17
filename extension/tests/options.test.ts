@@ -151,11 +151,20 @@ describe("选项页", () => {
     expect(local.store.deepseekApiKey).toBe("sk-new");
     expect(local.store.moonshotApiKey).toBe("sk-kimi");
     expect(local.store.geminiAccountIndex).toBe("4");
+    expect(nodes.geminiAccountIndex.value).toBe("4");
     expect(local.store.demoMode).toBe(true);
     expect(local.store.refreshIntervalMinutes).toBe(60);
     expect(sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({ type: "SETTINGS_UPDATED" }),
     );
+
+    // 非法账号序号保存时会同步清空输入框显示
+    nodes.geminiAccountIndex.value = "abc";
+    nodes.form.dispatch("submit", { preventDefault() {} });
+    await vi.waitFor(() => {
+      expect(local.store.geminiAccountIndex).toBe("");
+    });
+    expect(nodes.geminiAccountIndex.value).toBe("");
   });
 });
 

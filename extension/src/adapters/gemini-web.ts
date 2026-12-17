@@ -1,7 +1,6 @@
 import {
   buildGeminiWebCard,
   GEMINI_WEB_GUIDANCE,
-  GEMINI_WEB_USAGE_URL,
   geminiWebAccountPrefixes,
   geminiWebUsageQueryUrl,
   parseGeminiWebUsageResponse,
@@ -13,6 +12,8 @@ import {
 import { statusMessage } from "../http.js";
 import { hasGeminiSessionCookie } from "./gemini-session.js";
 
+export const GEMINI_WEB_REDIRECT_MESSAGE =
+  "Gemini Web 触发了登录或人机验证重定向，请先在浏览器中打开 gemini.google.com/usage 登录并完成验证后刷新。";
 export const GEMINI_WEB_VERIFICATION_MESSAGE =
   "Google 需要人机验证，请先在浏览器中打开 gemini.google.com/usage 完成验证后刷新。";
 export const GEMINI_WEB_AUTH_EXPIRED_MESSAGE =
@@ -36,21 +37,29 @@ function slotLabel(prefix: string): string {
   return prefix ? prefix.replace(/^\//, "").replaceAll("/", "_") : "u_0";
 }
 
-function redirectTarget(response: Response): string {
-  if (REDIRECT_STATUSES.has(response.status)) {
-    return response.headers.get("location") || "";
+function redirectFailureMessage(response: Response): string | undefined {
+  if (response.type === "opaqueredirect") {
+    return GEMINI_WEB_REDIRECT_MESSAGE;
   }
-  return "";
-}
-
-function matchesUrlPattern(pattern: RegExp, response: Response): boolean {
-  const location = redirectTarget(response);
-  return pattern.test(location) || pattern.test(response.url || "");
+  if (REDIRECT_STATUSES.has(response.status)) {
+    const location = response.headers.get("location") || "";
+    if (GOOGLE_SORRY_RE.test(location)) {
+      return GEMINI_WEB_VERIFICATION_MESSAGE;
+    }
+    if (GOOGLE_ACCOUNTS_RE.test(location)) {
+      return GEMINI_WEB_AUTH_EXPIRED_MESSAGE;
+    }
+    return GEMINI_WEB_REDIRECT_MESSAGE;
+  }
+  if (GOOGLE_SORRY_RE.test(response.url || "")) {
+    return GEMINI_WEB_VERIFICATION_MESSAGE;
+  }
+  return undefined;
 }
 
 function isAuthFailure(response: Response, text: string): boolean {
   return (
-    matchesUrlPattern(GOOGLE_ACCOUNTS_RE, response) ||
+    GOOGLE_ACCOUNTS_RE.test(response.url || "") ||
     response.status === 401 ||
     response.status === 403 ||
     (response.status === 200 && text.trimStart().startsWith("<"))
@@ -73,18 +82,21 @@ export async function collectGeminiWeb(
     }
 
     const prefixes = geminiWebAccountPrefixes(input.accountIndex);
+    let sawNoWindows = false;
+
     for (const prefix of prefixes) {
       const slot = slotLabel(prefix);
       const response = await fetch(geminiWebUsageQueryUrl(prefix), {
         method: "GET",
         credentials: "include",
+        redirect: "manual",
         headers: { Accept: "application/json, text/plain, */*" },
-        referrer: GEMINI_WEB_USAGE_URL,
       });
       diagnostics.push({ path: `gemini.${slot}.status`, value: response.status });
 
-      if (matchesUrlPattern(GOOGLE_SORRY_RE, response)) {
-        return unavailableGemini(GEMINI_WEB_VERIFICATION_MESSAGE, now);
+      const redirectError = redirectFailureMessage(response);
+      if (redirectError) {
+        return unavailableGemini(redirectError, now);
       }
 
       const text = await response.text();
@@ -110,6 +122,11 @@ export async function collectGeminiWeb(
         return buildGeminiWebCard(parsed.usage, { diagnostics, now });
       }
       if (parsed.kind === "no-windows") {
+        diagnostics.push({ path: `gemini.${slot}.result`, value: "no_windows" });
+        if (prefixes.length > 1) {
+          sawNoWindows = true;
+          continue;
+        }
         return unavailableGemini(GEMINI_WEB_NO_WINDOWS_MESSAGE, now);
       }
       if (parsed.kind === "unauthenticated") {
@@ -122,7 +139,10 @@ export async function collectGeminiWeb(
       return unavailableGemini(GEMINI_WEB_PARSE_ERROR_MESSAGE, now);
     }
 
-    return unavailableGemini(GEMINI_WEB_AUTH_EXPIRED_MESSAGE, now);
+    return unavailableGemini(
+      sawNoWindows ? GEMINI_WEB_NO_WINDOWS_MESSAGE : GEMINI_WEB_AUTH_EXPIRED_MESSAGE,
+      now,
+    );
   } catch (error) {
     return unavailableGemini(
       `${error instanceof Error ? error.message : "读取失败"}。${GEMINI_WEB_GUIDANCE}`,

@@ -94,8 +94,40 @@ function locateUsageInfo(
   return legacy === undefined ? undefined : { location: "legacy", value: legacy };
 }
 
-function isDeniedNullContainer(entry: Record<string, unknown>): boolean {
-  const viewer = asRecord(asRecord(entry.data).viewer);
+function pathEquals(path: unknown, expected: readonly string[]): boolean {
+  return (
+    Array.isArray(path) &&
+    path.length === expected.length &&
+    expected.every((segment, index) => path[index] === segment)
+  );
+}
+
+function extractViewerFragment(
+  entry: Record<string, unknown>,
+): { found: true; viewer: unknown } | { found: false } {
+  if (isRecord(entry.data) && Object.hasOwn(entry.data, "viewer")) {
+    return { found: true, viewer: entry.data.viewer };
+  }
+  if (!Object.hasOwn(entry, "data")) {
+    return { found: false };
+  }
+  if (pathEquals(entry.path, ["viewer"])) {
+    return { found: true, viewer: entry.data };
+  }
+  if (pathEquals(entry.path, ["viewer", "if_can_see_usage_limits"])) {
+    return { found: true, viewer: { if_can_see_usage_limits: entry.data } };
+  }
+  return { found: false };
+}
+
+function hasDisabledUsageLimitsGate(viewer: unknown): boolean {
+  const status = asRecord(asRecord(viewer).status);
+  const gates = asRecord(status.featureGates);
+  return gates.canSeeUsageLimits === false;
+}
+
+function isDeniedNullContainer(entry: Record<string, unknown>, viewerValue: unknown): boolean {
+  const viewer = asRecord(viewerValue);
   if (!Object.hasOwn(viewer, "if_can_see_usage_limits") || viewer.if_can_see_usage_limits !== null) {
     return false;
   }
@@ -173,26 +205,37 @@ export function parseGeminiWebUsageResponse(payload: unknown): GeminiWebParseRes
   if (!Array.isArray(parsed)) {
     return { kind: "invalid" };
   }
-  const viewerEntries = parsed
-    .map(asRecord)
-    .filter((entry) => Object.hasOwn(asRecord(entry.data), "viewer"));
+  const viewerEntries: Array<{ entry: Record<string, unknown>; viewer: unknown }> = [];
+  for (const item of parsed) {
+    const entry = asRecord(item);
+    const extracted = extractViewerFragment(entry);
+    if (extracted.found) {
+      viewerEntries.push({ entry, viewer: extracted.viewer });
+    }
+  }
   if (viewerEntries.length === 0) {
     return { kind: "invalid" };
   }
 
-  const entry =
-    viewerEntries.find((item) => locateUsageInfo(asRecord(item.data).viewer) !== undefined) ||
-    viewerEntries.find((item) => isDeniedNullContainer(item)) ||
+  const selected =
+    viewerEntries.find((item) => locateUsageInfo(item.viewer) !== undefined) ||
+    viewerEntries.find((item) => isDeniedNullContainer(item.entry, item.viewer)) ||
     viewerEntries[0]!;
 
-  const viewer = asRecord(entry.data).viewer;
+  const { entry, viewer } = selected;
   if (viewer === null) {
     return { kind: "unauthenticated" };
   }
 
   const usageLocation = locateUsageInfo(viewer);
   if (!usageLocation) {
-    return isDeniedNullContainer(entry) ? { kind: "permission-denied" } : { kind: "invalid" };
+    if (isDeniedNullContainer(entry, viewer)) {
+      return { kind: "permission-denied" };
+    }
+    if (viewerEntries.some((item) => hasDisabledUsageLimitsGate(item.viewer))) {
+      return { kind: "no-windows", usage: {} };
+    }
+    return { kind: "invalid" };
   }
   if (usageLocation.value === null) {
     return isUsagePermissionDenied(entry, usageLocation.location)
