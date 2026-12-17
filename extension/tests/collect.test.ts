@@ -36,6 +36,7 @@ describe("汇总采集", () => {
       syncToken: "",
       demoMode: true,
       refreshIntervalMinutes: 15,
+      enabledProviders: ["deepseek", "moonshot", "cursor", "grok-bot"],
     });
     expect(snapshot.cards).toHaveLength(4);
     expect(snapshot.cards.map((card) => card.id)).toEqual(["deepseek", "moonshot", "cursor", "grok-bot"]);
@@ -55,6 +56,7 @@ describe("汇总采集", () => {
       syncToken: "",
       demoMode: false,
       refreshIntervalMinutes: 15,
+      enabledProviders: ["deepseek", "moonshot", "cursor", "grok-bot"],
     });
     expect(snapshot.cards).toHaveLength(4);
     expect(snapshot.cards.map((card) => card.id)).toEqual(["deepseek", "moonshot", "cursor", "grok-bot"]);
@@ -78,4 +80,55 @@ describe("汇总采集", () => {
     expect(snapshot.demo).toBe(true);
     expect(snapshot.cards).toHaveLength(4);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("只采集并输出配置中启用的 AI 工具，跳过未启用的采集与历史覆盖", async () => {
+    const existingHistory = [{ date: "2026-12-01", balance: 42 }];
+    const local = storageArea({
+      deepseekHistory: existingHistory,
+      moonshotHistory: existingHistory,
+    });
+    vi.stubGlobal("chrome", {
+      cookies: { get: vi.fn(async () => undefined) },
+      storage: { local, session: undefined },
+    });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const demoSubset = await collectUsage(now, {
+      deepseekApiKey: "",
+      moonshotApiKey: "",
+      syncToken: "",
+      demoMode: true,
+      refreshIntervalMinutes: 15,
+      enabledProviders: ["cursor", "deepseek"],
+    });
+    expect(demoSubset.enabledProviders).toEqual(["deepseek", "cursor"]);
+    expect(demoSubset.cards.map((card) => card.id)).toEqual(["deepseek", "cursor"]);
+
+    const cursorOnly = await collectUsage(now, {
+      deepseekApiKey: "sk-should-not-fetch",
+      moonshotApiKey: "sk-should-not-fetch",
+      syncToken: "",
+      demoMode: false,
+      refreshIntervalMinutes: 15,
+      enabledProviders: ["cursor"],
+    });
+    expect(cursorOnly.enabledProviders).toEqual(["cursor"]);
+    expect(cursorOnly.cards.map((card) => card.id)).toEqual(["cursor"]);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(local.set).not.toHaveBeenCalled();
+    expect(local.store.deepseekHistory).toEqual(existingHistory);
+    expect(local.store.moonshotHistory).toEqual(existingHistory);
+
+    const dsOnly = await collectUsage(now, {
+      deepseekApiKey: "",
+      moonshotApiKey: "",
+      syncToken: "",
+      demoMode: false,
+      refreshIntervalMinutes: 15,
+      enabledProviders: ["deepseek"],
+    });
+    expect(dsOnly.cards.map((card) => card.id)).toEqual(["deepseek"]);
+    expect(local.set).toHaveBeenCalledWith({ deepseekHistory: existingHistory });
   });

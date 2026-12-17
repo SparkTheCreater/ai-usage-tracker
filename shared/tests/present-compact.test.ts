@@ -3,11 +3,16 @@ import {
   compactMetricLabel,
   compactProviderTitle,
   compactStatusText,
+  computeWidgetWindowHeight,
   createCalendarMonthPeriod,
   formatCompactDate,
   formatCompactDateTime,
   formatCompactPeriod,
   makeCard,
+  normalizeEnabledProviders,
+  parseOptionalEnabledProviders,
+  resolveDisplayedProviders,
+  WIDGET_WINDOW_HEIGHT_PX,
   compactMetricValue,
   isCompactVisibleMetric,
   ensureCompactSheetCards,
@@ -216,3 +221,78 @@ describe("精简展示", () => {
     expect(filledBar).toContain("width:71%");
     expect(zeroBar).not.toContain('class="amounts"');
   });
+
+describe("自定义展示工具筛选与高度计算", () => {
+  it("规范化展示工具列表：去重、按固定顺序排列，缺省或全非法时回退全部", () => {
+    expect(parseOptionalEnabledProviders(undefined)).toBeUndefined();
+    expect(parseOptionalEnabledProviders("deepseek")).toBeUndefined();
+    expect(parseOptionalEnabledProviders([])).toBeUndefined();
+    expect(parseOptionalEnabledProviders(["unknown"])).toBeUndefined();
+    expect(parseOptionalEnabledProviders(["grok-bot", "deepseek", "deepseek", "bad"])).toEqual([
+      "deepseek",
+      "grok-bot",
+    ]);
+
+    expect(normalizeEnabledProviders(undefined)).toEqual([
+      "deepseek",
+      "moonshot",
+      "cursor",
+      "grok-bot",
+    ]);
+    expect(normalizeEnabledProviders([])).toEqual([
+      "deepseek",
+      "moonshot",
+      "cursor",
+      "grok-bot",
+    ]);
+    expect(normalizeEnabledProviders(["cursor", "deepseek"])).toEqual(["deepseek", "cursor"]);
+  });
+
+  it("合并快照与本地覆写工具列表，无交集时回退快照列表", () => {
+    expect(resolveDisplayedProviders(undefined, undefined)).toEqual([
+      "deepseek",
+      "moonshot",
+      "cursor",
+      "grok-bot",
+    ]);
+    expect(resolveDisplayedProviders(["deepseek", "cursor"], undefined)).toEqual([
+      "deepseek",
+      "cursor",
+    ]);
+    expect(resolveDisplayedProviders(["deepseek", "moonshot", "cursor"], ["cursor", "grok-bot"])).toEqual([
+      "cursor",
+    ]);
+    expect(resolveDisplayedProviders(["cursor"], ["deepseek"])).toEqual(["cursor"]);
+    expect(resolveDisplayedProviders(undefined, ["deepseek"])).toEqual(["deepseek"]);
+  });
+
+  it("按已启用列表筛选渲染卡片并补齐缺失占位，并按工具组合计算小组件高度", () => {
+    const cards = [
+      makeCard("deepseek", {
+        status: "ok",
+        metrics: [{ id: "balance", label: "余额", kind: "balance", value: 10, unit: "CNY" }],
+      }),
+      makeCard("moonshot", {
+        status: "ok",
+        metrics: [{ id: "balance", label: "可用余额", kind: "balance", value: 20, unit: "CNY" }],
+      }),
+    ];
+    expect(ensureCompactSheetCards(cards, ["cursor", "deepseek"]).map((card) => card.id)).toEqual([
+      "deepseek",
+      "cursor",
+    ]);
+
+    const html = renderCompactSheetHtml(cards, ["deepseek", "cursor"]);
+    expect(html).toContain("DeepSeek");
+    expect(html).toContain("Cursor");
+    expect(html).not.toContain("Kimi");
+    expect(html).not.toContain("Grok Bot");
+    expect(html.match(/class="row"/g)?.length).toBe(2);
+
+    expect(computeWidgetWindowHeight()).toBe(WIDGET_WINDOW_HEIGHT_PX);
+    expect(computeWidgetWindowHeight(["deepseek"])).toBeLessThan(WIDGET_WINDOW_HEIGHT_PX);
+    expect(computeWidgetWindowHeight(["deepseek", "cursor"])).toBe(
+      computeWidgetWindowHeight(["deepseek"]) + computeWidgetWindowHeight(["cursor"]) - 61,
+    );
+  });
+});

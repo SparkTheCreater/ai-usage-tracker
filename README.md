@@ -22,6 +22,7 @@ Desktop widget:
 
 - Chrome / Edge Manifest V3 extension plus a lightweight, borderless Electron widget.
 - Tracks DeepSeek, the Kimi / Moonshot open platform, a Cursor subscription, and Grok Bot, each with its own period.
+- Configurable provider visibility: choose which AI tools to collect and display in the extension settings (synced to the desktop widget, with optional local filtering in the widget tray menu).
 - DeepSeek and Kimi can be read from a logged-in console session. An API key is optional, and is used for a more stable balance.
 - Cursor and Grok Bot reuse the `cursor.com` login cookie in the same browser.
 - The widget listens on `127.0.0.1:47891`. On the same machine the extension pairs automatically; a sync token is only a manual fallback.

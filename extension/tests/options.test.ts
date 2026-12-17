@@ -266,3 +266,62 @@ describe("选项页", () => {
     });
     expect(failing.diagnosticsBody.textContent).toBe("keep-on-error");
   });
+
+  it("支持回填、保存展示的 AI 工具类型，且全不选时阻止保存并提示", async () => {
+    const nodes = installDocument([
+      "form",
+      "status",
+      "deepseekApiKey",
+      "moonshotApiKey",
+      "demoMode",
+      "syncToken",
+      "refreshIntervalMinutes",
+      "provider-deepseek",
+      "provider-moonshot",
+      "provider-cursor",
+      "provider-grok-bot",
+      "diagnostics",
+      "diagnosticsBody",
+    ]);
+    const local = storageArea({
+      syncToken: "token-1",
+      refreshIntervalMinutes: 15,
+      enabledProviders: ["deepseek", "cursor"],
+    });
+    const sendMessage = vi.fn(async () => ({}));
+    vi.stubGlobal("chrome", {
+      storage: { local, session: undefined },
+      runtime: { sendMessage },
+    });
+
+    await import("../src/options/options.js");
+    await vi.waitFor(() => {
+      expect(nodes.syncToken.value).toBe("token-1");
+    });
+    expect(nodes["provider-deepseek"].checked).toBe(true);
+    expect(nodes["provider-moonshot"].checked).toBe(false);
+    expect(nodes["provider-cursor"].checked).toBe(true);
+    expect(nodes["provider-grok-bot"].checked).toBe(false);
+
+    nodes["provider-deepseek"].checked = false;
+    nodes["provider-cursor"].checked = false;
+    nodes.form.dispatch("submit", { preventDefault() {} });
+    expect(nodes.status.textContent).toBe("请至少选择一个要展示的 AI 工具。");
+    expect(local.set).not.toHaveBeenCalled();
+
+    nodes["provider-moonshot"].checked = true;
+    nodes["provider-grok-bot"].checked = true;
+    nodes.form.dispatch("submit", { preventDefault() {} });
+    await vi.waitFor(() => {
+      expect(nodes.status.textContent).toBe("已保存，并开始刷新用量。");
+    });
+    expect(local.store.enabledProviders).toEqual(["moonshot", "grok-bot"]);
+    expect(sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "SETTINGS_UPDATED",
+        settings: expect.objectContaining({
+          enabledProviders: ["moonshot", "grok-bot"],
+        }),
+      }),
+    );
+  });

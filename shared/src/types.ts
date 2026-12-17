@@ -94,6 +94,7 @@ export interface UsageSnapshot {
   version: typeof SNAPSHOT_VERSION;
   generatedAt: string;
   demo?: boolean;
+  enabledProviders?: ProviderId[];
   cards: ProviderCard[];
 }
 
@@ -115,4 +116,45 @@ export const TOP_UP_WARNING = "周期内检测到余额回升（可能发生充�
 
 export function isProviderId(value: string): value is ProviderId {
   return (PROVIDER_ORDER as string[]).includes(value);
+}
+
+/**
+ * 解析可选的展示工具覆写列表：仅在显式提供了至少一个合法工具 ID 时返回规范化数组，否则返回 undefined。
+ */
+export function parseOptionalEnabledProviders(value: unknown): ProviderId[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const selected = new Set(
+    value.filter((item): item is ProviderId => typeof item === "string" && isProviderId(item)),
+  );
+  const ordered = PROVIDER_ORDER.filter((id) => selected.has(id));
+  return ordered.length > 0 ? ordered : undefined;
+}
+
+/**
+ * 规范化要展示的 AI 工具类型列表：去重、过滤非法项并按 PROVIDER_ORDER 排序。
+ * 未配置（非数组）或过滤后为空时回退为全部工具，保证旧配置兼容且不会渲染出空白列表。
+ */
+export function normalizeEnabledProviders(value: unknown): ProviderId[] {
+  return parseOptionalEnabledProviders(value) ?? [...PROVIDER_ORDER];
+}
+
+/**
+ * 合并快照侧与本地覆写的展示工具列表：
+ * - 未单独覆写本地列表时，跟随快照里的 enabledProviders（旧快照缺省则展示全部）。
+ * - 若本地设置了覆写列表，则优先与快照已启用的工具求交集；交集为空时回退到快照侧列表。
+ */
+export function resolveDisplayedProviders(
+  snapshotProviders?: ProviderId[],
+  localProviders?: ProviderId[],
+): ProviderId[] {
+  const base = parseOptionalEnabledProviders(snapshotProviders) ?? [...PROVIDER_ORDER];
+  const local = parseOptionalEnabledProviders(localProviders);
+  if (!local) {
+    return base;
+  }
+  const allowed = new Set(base);
+  const intersection = local.filter((id) => allowed.has(id));
+  return intersection.length > 0 ? intersection : base;
 }

@@ -1,6 +1,7 @@
 import {
   formatCompactDateTime,
   renderCompactSheetHtml,
+  resolveDisplayedProviders,
 } from "@ai-usage-tracker/shared";
 import type { WidgetState } from "../preload.js";
 
@@ -18,7 +19,11 @@ export interface WidgetViewElements {
 }
 
 export function renderWidgetState(elements: WidgetViewElements, state: WidgetState): void {
-  elements.cardsEl.innerHTML = renderCompactSheetHtml(state.snapshot?.cards || []);
+  const providers = resolveDisplayedProviders(
+    state.snapshot?.enabledProviders,
+    state.config.enabledProviders,
+  );
+  elements.cardsEl.innerHTML = renderCompactSheetHtml(state.snapshot?.cards || [], providers);
   elements.updatedEl.textContent = state.snapshot?.generatedAt
     ? formatCompactDateTime(new Date(state.snapshot.generatedAt))
     : "";

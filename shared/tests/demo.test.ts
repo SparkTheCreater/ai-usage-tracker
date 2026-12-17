@@ -39,4 +39,15 @@ describe("演示快照", () => {
     expect(grok?.period?.start).toBe(new Date(grokReset.getTime() - 7 * day).toISOString());
     expect(grok?.metrics.find((item) => item.id === "weekly-quota")?.percent).toBe(34);
   });
+
+  it("传入 enabledProviders 时只生成对应卡片，空数组回退为全部四家", () => {
+    const now = new Date("2026-12-01T08:00:00.000Z");
+    const filtered = generateDemoSnapshot(now, ["grok-bot", "deepseek"]);
+    expect(filtered.enabledProviders).toEqual(["deepseek", "grok-bot"]);
+    expect(filtered.cards.map((card) => card.id)).toEqual(["deepseek", "grok-bot"]);
+
+    const fallback = generateDemoSnapshot(now, []);
+    expect(fallback.enabledProviders).toEqual(["deepseek", "moonshot", "cursor", "grok-bot"]);
+    expect(fallback.cards).toHaveLength(4);
+  });
 });

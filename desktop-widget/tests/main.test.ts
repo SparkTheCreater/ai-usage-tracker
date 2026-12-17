@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { generateDemoSnapshot } from "@ai-usage-tracker/shared";
+import { computeWidgetWindowHeight, generateDemoSnapshot, WIDGET_WINDOW_WIDTH_PX } from "@ai-usage-tracker/shared";
 
 const {
   createSyncServer,
@@ -30,6 +30,9 @@ const {
     setAlwaysOnTop = vi.fn();
     setSkipTaskbar = vi.fn();
     setOpacity = vi.fn();
+    setMinimumSize = vi.fn();
+    setMaximumSize = vi.fn();
+    setSize = vi.fn();
     show = vi.fn();
     hide = vi.fn();
     focus = vi.fn();
@@ -350,5 +353,92 @@ describe("桌面主进程", () => {
     } finally {
       Object.defineProperty(process, "platform", { configurable: true, value: original });
     }
+  });
+
+  it("支持通过 IPC、托盘菜单与同步快照动态筛选展示的 AI 工具并调整窗口高度", async () => {
+    const userDataDir = await mkdtemp(join(tmpdir(), "ai-usage-main-"));
+    const appDataDir = await mkdtemp(join(tmpdir(), "ai-usage-app-"));
+    app.getPath.mockImplementation((name: string) => (name === "appData" ? appDataDir : userDataDir));
+    let capturedOnSnapshot: ((snapshot: unknown) => Promise<void>) | undefined;
+    createSyncServer.mockImplementation(async (options: { onSnapshot: (snapshot: unknown) => Promise<void> }) => {
+      capturedOnSnapshot = options.onSnapshot;
+      return {
+        host: "127.0.0.1",
+        port: 47891,
+        url: "http://127.0.0.1:47891",
+        close: vi.fn(async () => undefined),
+      };
+    });
+
+    await import("../src/main.js");
+    await vi.waitFor(() => {
+      expect(lastWindow.current).toBeTruthy();
+    });
+
+    const filteredSnapshot = generateDemoSnapshot(new Date("2026-12-01T08:00:00.000Z"), [
+      "deepseek",
+      "cursor",
+    ]);
+    await capturedOnSnapshot?.(filteredSnapshot);
+    const twoHeight = computeWidgetWindowHeight(["deepseek", "cursor"]);
+    expect(lastWindow.current?.setSize).toHaveBeenCalledWith(WIDGET_WINDOW_WIDTH_PX, twoHeight);
+
+    type TrayMenuItem = {
+      label?: string;
+      checked?: boolean;
+      enabled?: boolean;
+      click?: () => void;
+      submenu?: TrayMenuItem[];
+    };
+    const getSubmenu = () => {
+      const template = lastTray.current?.setContextMenu.mock.calls.at(-1)?.[0] as TrayMenuItem[];
+      return template.find((item) => item.label === "展示的 AI 工具")?.submenu || [];
+    };
+
+    const initialSubmenu = getSubmenu();
+    expect(initialSubmenu.find((item) => item.label === "DeepSeek")?.checked).toBe(true);
+    expect(initialSubmenu.find((item) => item.label === "Cursor 订阅")?.checked).toBe(true);
+    expect(initialSubmenu.find((item) => item.label === "Grok Bot（已在插件中关闭）")?.enabled).toBe(false);
+    expect(initialSubmenu.find((item) => item.label === "跟随插件设置")?.enabled).toBe(false);
+
+    // 取消勾选 DeepSeek，只保留 Cursor
+    initialSubmenu.find((item) => item.label === "DeepSeek")?.click?.();
+    await vi.waitFor(async () => {
+      const st = await ipcHandlers["widget:get-state"]();
+      expect(st.config.enabledProviders).toEqual(["cursor"]);
+    });
+    expect(lastWindow.current?.setSize).toHaveBeenCalledWith(
+      WIDGET_WINDOW_WIDTH_PX,
+      computeWidgetWindowHeight(["cursor"]),
+    );
+
+    const singleSubmenu = getSubmenu();
+    expect(singleSubmenu.find((item) => item.label === "Cursor 订阅")?.enabled).toBe(false);
+    expect(singleSubmenu.find((item) => item.label === "跟随插件设置")?.enabled).toBe(true);
+
+    // 点击最后一项不会清空
+    singleSubmenu.find((item) => item.label === "Cursor 订阅")?.click?.();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect((await ipcHandlers["widget:get-state"]()).config.enabledProviders).toEqual(["cursor"]);
+
+    // 勾选回 DeepSeek
+    singleSubmenu.find((item) => item.label === "DeepSeek")?.click?.();
+    await vi.waitFor(async () => {
+      const st = await ipcHandlers["widget:get-state"]();
+      expect(st.config.enabledProviders).toEqual(["deepseek", "cursor"]);
+    });
+
+    // 点击「跟随插件设置」清除本地覆写
+    getSubmenu().find((item) => item.label === "跟随插件设置")?.click?.();
+    await vi.waitFor(async () => {
+      const st = await ipcHandlers["widget:get-state"]();
+      expect(st.config.enabledProviders).toBeUndefined();
+    });
+
+    // 通过 IPC 设置与清空
+    await expect(ipcHandlers["widget:set-enabled-providers"]({}, ["deepseek"])).resolves.toEqual([
+      "deepseek",
+    ]);
+    await expect(ipcHandlers["widget:set-enabled-providers"]({}, null)).resolves.toBeUndefined();
   });
 });

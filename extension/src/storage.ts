@@ -1,7 +1,10 @@
 import {
+  normalizeEnabledProviders,
   parseDeepSeekUserToken,
+  PROVIDER_ORDER,
   type BalanceSnapshot,
   type KimiConsoleSession,
+  type ProviderId,
   type UsageSnapshot,
 } from "@ai-usage-tracker/shared";
 
@@ -11,6 +14,7 @@ export interface ExtensionSettings {
   syncToken: string;
   demoMode: boolean;
   refreshIntervalMinutes: number;
+  enabledProviders: ProviderId[];
 }
 
 export interface ExtensionCache {
@@ -28,6 +32,7 @@ const SETTINGS_KEYS = [
   "syncToken",
   "demoMode",
   "refreshIntervalMinutes",
+  "enabledProviders",
 ] as const;
 
 const DEFAULT_SETTINGS: ExtensionSettings = {
@@ -36,6 +41,7 @@ const DEFAULT_SETTINGS: ExtensionSettings = {
   syncToken: "",
   demoMode: false,
   refreshIntervalMinutes: 15,
+  enabledProviders: [...PROVIDER_ORDER],
 };
 
 const DEFAULT_CACHE: ExtensionCache = {
@@ -57,6 +63,7 @@ export async function loadSettings(): Promise<ExtensionSettings> {
     syncToken: String(stored.syncToken || ""),
     demoMode: Boolean(stored.demoMode),
     refreshIntervalMinutes: normalizeRefreshInterval(stored.refreshIntervalMinutes),
+    enabledProviders: normalizeEnabledProviders(stored.enabledProviders),
   };
 }
 
@@ -67,6 +74,7 @@ export async function saveSettings(settings: ExtensionSettings): Promise<void> {
     syncToken: settings.syncToken,
     demoMode: settings.demoMode,
     refreshIntervalMinutes: normalizeRefreshInterval(settings.refreshIntervalMinutes),
+    enabledProviders: normalizeEnabledProviders(settings.enabledProviders),
   });
 }
 

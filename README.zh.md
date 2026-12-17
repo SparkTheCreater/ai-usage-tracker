@@ -22,6 +22,7 @@
 
 - Chrome / Edge Manifest V3 浏览器插件，以及轻量无边框的 Electron 桌面小组件。
 - 同时追踪 DeepSeek、Kimi / Moonshot 开放平台、Cursor 订阅和 Grok Bot，各家周期互不混用。
+- 支持在插件设置中自定义选择要展示的 AI 工具类型（自动同步到桌面小组件，也可在托盘菜单中按需筛选）。
 - DeepSeek 和 Kimi 可通过已登录的控制台会话读取；API Key 可选，用于更稳定地显示余额。
 - Cursor 和 Grok Bot 复用同一浏览器里的 `cursor.com` 登录 Cookie。
 - 小组件监听 `127.0.0.1:47891`。同一台电脑上的插件会自动配对，同步 Token 只作为手动备选。

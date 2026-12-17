@@ -100,6 +100,7 @@ chrome.runtime.onMessage.addListener((message: BackgroundMessage, _sender, sendR
         lastSyncOk: cache.lastSyncOk,
         lastSyncError: cache.lastSyncError,
         demoMode: settings.demoMode,
+        enabledProviders: settings.enabledProviders,
       });
       return;
     }
@@ -112,6 +113,7 @@ chrome.runtime.onMessage.addListener((message: BackgroundMessage, _sender, sendR
         lastSyncAt: cache.lastSyncAt,
         lastSyncOk: cache.lastSyncOk,
         lastSyncError: cache.lastSyncError,
+        enabledProviders: snapshot.enabledProviders,
       });
       return;
     }
@@ -123,6 +125,7 @@ chrome.runtime.onMessage.addListener((message: BackgroundMessage, _sender, sendR
         lastSyncAt: cache.lastSyncAt,
         lastSyncOk: cache.lastSyncOk,
         lastSyncError: cache.lastSyncError,
+        enabledProviders: snapshot.enabledProviders,
       });
     }
   })();

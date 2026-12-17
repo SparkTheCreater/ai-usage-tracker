@@ -260,3 +260,28 @@ describe("本机同步服务", () => {
       expect(overBody.message).toContain("过大");
     });
   });
+
+  it("同步包含 enabledProviders 的裁剪快照时保留该配置与对应卡片", async () => {
+    await withServer(async ({ url, token, store }) => {
+      const snapshot = generateDemoSnapshot(new Date("2026-12-01T08:00:00.000Z"), [
+        "deepseek",
+        "cursor",
+      ]);
+      const response = await fetch(`${url}/api/usage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", [SYNC_TOKEN_HEADER]: token },
+        body: JSON.stringify(snapshot),
+      });
+      expect(response.status).toBe(200);
+      const loaded = await store.loadSnapshot();
+      expect(loaded?.enabledProviders).toEqual(["deepseek", "cursor"]);
+      expect(loaded?.cards.map((card) => card.id)).toEqual(["deepseek", "cursor"]);
+
+      const readBack = await fetch(`${url}/api/usage`, {
+        headers: { [SYNC_TOKEN_HEADER]: token },
+      });
+      const body = (await readBack.json()) as { ok: boolean; snapshot: UsageSnapshot };
+      expect(body.snapshot.enabledProviders).toEqual(["deepseek", "cursor"]);
+      expect(body.snapshot.cards.map((card) => card.id)).toEqual(["deepseek", "cursor"]);
+    });
+  });

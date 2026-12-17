@@ -86,6 +86,7 @@ describe("后台消息与刷新", () => {
     expect(response.snapshot.generatedAt).toBe(snapshot.generatedAt);
     expect(response.lastSyncOk).toBe(true);
     expect(response.demoMode).toBe(true);
+    expect(response.enabledProviders).toEqual(["deepseek", "moonshot", "cursor", "grok-bot"]);
   });
 
   it("REFRESH 会采集演示快照并写回缓存", async () => {
@@ -111,8 +112,10 @@ describe("后台消息与刷新", () => {
     expect(local.store.kimiConsoleSession).toBeUndefined();
   });
 
-  it("SETTINGS_UPDATED 会重设闹钟并刷新", async () => {
-    const { listeners, alarms, local } = await bootBackground();
+  it("SETTINGS_UPDATED 会重设闹钟并按已启用工具刷新", async () => {
+    const { listeners, alarms, local } = await bootBackground({
+      enabledProviders: ["deepseek", "cursor"],
+    });
     const response = await send(listeners, {
       type: "SETTINGS_UPDATED",
       settings: {
@@ -121,14 +124,19 @@ describe("后台消息与刷新", () => {
         syncToken: "",
         demoMode: true,
         refreshIntervalMinutes: 30,
+        enabledProviders: ["deepseek", "cursor"],
       },
     });
-    expect(response.snapshot.cards).toHaveLength(4);
+    expect(response.snapshot.cards.map((card: { id: string }) => card.id)).toEqual([
+      "deepseek",
+      "cursor",
+    ]);
+    expect(response.enabledProviders).toEqual(["deepseek", "cursor"]);
     expect(alarms.clear).toHaveBeenCalled();
     expect(alarms.create).toHaveBeenCalledWith(
       "ai-usage-refresh",
       expect.objectContaining({ periodInMinutes: 30, delayInMinutes: 1 }),
     );
-    expect(local.store.lastSnapshot.cards).toHaveLength(4);
+    expect(local.store.lastSnapshot.cards).toHaveLength(2);
   });
 });

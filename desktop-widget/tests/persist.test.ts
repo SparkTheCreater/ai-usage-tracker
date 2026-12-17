@@ -211,5 +211,25 @@ describe("配置规范化边界", () => {
 
     expect(normalizeConfig({ windowBounds: null }, "tok").windowBounds).toBeUndefined();
     expect(normalizeConfig({ windowBounds: 5 }, "tok").windowBounds).toBeUndefined();
+
+    expect(normalizeConfig({}, "tok").enabledProviders).toBeUndefined();
+    expect(normalizeConfig({ enabledProviders: [] }, "tok").enabledProviders).toBeUndefined();
+    expect(normalizeConfig({ enabledProviders: ["bad"] }, "tok").enabledProviders).toBeUndefined();
+    expect(
+      normalizeConfig({ enabledProviders: ["cursor", "deepseek", "cursor"] }, "tok").enabledProviders,
+    ).toEqual(["deepseek", "cursor"]);
+  });
+
+  it("并发保存配置时按顺序原子写入，不因临时文件冲突失败", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "ai-usage-concurrent-"));
+    const store = createWidgetStore(dir);
+    const base = await store.loadConfig();
+    await Promise.all([
+      store.saveConfig({ ...base, enabledProviders: ["deepseek"] }),
+      store.saveConfig({ ...base, enabledProviders: ["cursor"] }),
+      store.saveConfig({ ...base, enabledProviders: ["deepseek", "cursor"] }),
+    ]);
+    const saved = await store.loadConfig();
+    expect(saved.enabledProviders).toEqual(["deepseek", "cursor"]);
   });
 });
