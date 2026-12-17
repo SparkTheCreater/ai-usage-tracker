@@ -1,4 +1,5 @@
 import {
+  normalizeGeminiAccountIndex,
   parseDeepSeekUserToken,
   type BalanceSnapshot,
   type KimiConsoleSession,
@@ -8,6 +9,7 @@ import {
 export interface ExtensionSettings {
   deepseekApiKey: string;
   moonshotApiKey: string;
+  geminiAccountIndex?: string;
   syncToken: string;
   demoMode: boolean;
   refreshIntervalMinutes: number;
@@ -25,6 +27,7 @@ export interface ExtensionCache {
 const SETTINGS_KEYS = [
   "deepseekApiKey",
   "moonshotApiKey",
+  "geminiAccountIndex",
   "syncToken",
   "demoMode",
   "refreshIntervalMinutes",
@@ -33,6 +36,7 @@ const SETTINGS_KEYS = [
 const DEFAULT_SETTINGS: ExtensionSettings = {
   deepseekApiKey: "",
   moonshotApiKey: "",
+  geminiAccountIndex: "",
   syncToken: "",
   demoMode: false,
   refreshIntervalMinutes: 15,
@@ -54,6 +58,7 @@ export async function loadSettings(): Promise<ExtensionSettings> {
   return {
     deepseekApiKey: String(stored.deepseekApiKey || DEFAULT_SETTINGS.deepseekApiKey),
     moonshotApiKey: String(stored.moonshotApiKey || DEFAULT_SETTINGS.moonshotApiKey),
+    geminiAccountIndex: normalizeGeminiAccountIndex(stored.geminiAccountIndex),
     syncToken: String(stored.syncToken || ""),
     demoMode: Boolean(stored.demoMode),
     refreshIntervalMinutes: normalizeRefreshInterval(stored.refreshIntervalMinutes),
@@ -64,6 +69,7 @@ export async function saveSettings(settings: ExtensionSettings): Promise<void> {
   await chrome.storage.local.set({
     deepseekApiKey: settings.deepseekApiKey,
     moonshotApiKey: settings.moonshotApiKey,
+    geminiAccountIndex: normalizeGeminiAccountIndex(settings.geminiAccountIndex),
     syncToken: settings.syncToken,
     demoMode: settings.demoMode,
     refreshIntervalMinutes: normalizeRefreshInterval(settings.refreshIntervalMinutes),

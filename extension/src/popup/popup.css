@@ -17,7 +17,7 @@
 html, body {
   margin: 0;
   width: 340px;
-  height: 341px;
+  height: 420px;
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
@@ -26,7 +26,7 @@ html, body {
 
 .app {
   width: 340px;
-  height: 341px;
+  height: 420px;
   padding: 6px 8px 6px;
   display: flex;
   flex-direction: column;

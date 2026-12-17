@@ -107,6 +107,7 @@ describe("本机同步服务", () => {
       expect(current.snapshot).not.toHaveProperty("apiKey");
       const loaded = await store.loadSnapshot();
       expect(loaded?.cards.map((card) => card.id)).toContain("grok-bot");
+      expect(loaded?.cards.map((card) => card.id)).toContain("gemini-web");
       expect(JSON.stringify(loaded)).not.toContain("sk-should-not-persist");
 
       const readBack = await fetch(`${url}/api/usage`, {
