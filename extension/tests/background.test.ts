@@ -86,14 +86,22 @@ describe("后台消息与刷新", () => {
     expect(response.snapshot.generatedAt).toBe(snapshot.generatedAt);
     expect(response.lastSyncOk).toBe(true);
     expect(response.demoMode).toBe(true);
-    expect(response.enabledProviders).toEqual(["deepseek", "moonshot", "cursor", "grok-bot"]);
+    expect(response.enabledProviders).toEqual([
+      "deepseek",
+      "moonshot",
+      "cursor",
+      "grok-bot",
+      "antigravity",
+      "gemini-web",
+      "notebooklm",
+    ]);
   });
 
   it("REFRESH 会采集演示快照并写回缓存", async () => {
     const { listeners, local } = await bootBackground();
     const response = await send(listeners, { type: "REFRESH" });
-    expect(response.snapshot.cards).toHaveLength(4);
-    expect(local.store.lastSnapshot.cards).toHaveLength(4);
+    expect(response.snapshot.cards).toHaveLength(7);
+    expect(local.store.lastSnapshot.cards).toHaveLength(7);
     expect(typeof local.store.lastSyncOk).toBe("boolean");
   });
 

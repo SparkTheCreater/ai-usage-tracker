@@ -2,7 +2,7 @@
   "name": "ai-usage-tracker",
   "version": "0.1.0",
   "private": true,
-  "description": "追踪 DeepSeek、Kimi、Cursor 与 Grok Bot 用量的浏览器插件与桌面小组件",
+  "description": "追踪 DeepSeek、Kimi、Cursor、Grok Bot、Antigravity、Gemini Web 与 NotebookLM 用量的浏览器插件与桌面小组件",
   "workspaces": [
     "shared",
     "extension",

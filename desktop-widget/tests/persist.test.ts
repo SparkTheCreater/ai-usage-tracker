@@ -30,7 +30,10 @@ describe("本地持久化", () => {
     await store.saveSnapshot(snapshot);
     const loaded = await store.loadSnapshot();
     expect(loaded?.generatedAt).toBe(snapshot.generatedAt);
-    expect(loaded?.cards).toHaveLength(4);
+    expect(loaded?.cards).toHaveLength(7);
+    expect(loaded?.cards.map((card) => card.id)).toEqual(
+      expect.arrayContaining(["antigravity", "gemini-web", "notebooklm"]),
+    );
   });
 
   it("拒绝把非法快照写入本地缓存", async () => {
@@ -218,6 +221,10 @@ describe("配置规范化边界", () => {
     expect(
       normalizeConfig({ enabledProviders: ["cursor", "deepseek", "cursor"] }, "tok").enabledProviders,
     ).toEqual(["deepseek", "cursor"]);
+    expect(
+      normalizeConfig({ enabledProviders: ["notebooklm", "antigravity", "gemini-web"] }, "tok")
+        .enabledProviders,
+    ).toEqual(["antigravity", "gemini-web", "notebooklm"]);
   });
 
   it("并发保存配置时按顺序原子写入，不因临时文件冲突失败", async () => {

@@ -21,7 +21,7 @@ function state(partial: Partial<WidgetState> = {}): WidgetState {
 }
 
 describe("桌面小组件渲染", () => {
-  it("加载状态后渲染四行，并同步透明度与置顶按钮", async () => {
+  it("加载状态后渲染七行，并同步透明度与置顶按钮", async () => {
     const nodes = installDocument(["cards", "updated", "sync", "opacity", "pin-top", "pin-desktop", "hide"]);
     const setOpacity = vi.fn(async (value: number) => value);
     const toggleAlwaysOnTop = vi.fn(async () => true);

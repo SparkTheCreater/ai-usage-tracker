@@ -14,12 +14,14 @@ function elements() {
 }
 
 describe("弹窗快照渲染", () => {
-  it("有快照且已同步时渲染四家并点亮指示", () => {
+  it("有快照且已同步时渲染七家并点亮指示", () => {
     const els = elements();
     const snapshot = generateDemoSnapshot(now);
     renderPopupSnapshot(els, { snapshot, lastSyncOk: true });
     expect(els.cardsEl.innerHTML).toContain("¥47.32");
     expect(els.cardsEl.innerHTML).toContain("71%");
+    expect(els.cardsEl.innerHTML).toContain("Gemini Pro");
+    expect(els.cardsEl.innerHTML).toContain("5小时");
     expect(els.updatedEl.textContent).toContain("12/1");
     expect(els.syncEl.classList.contains("ok")).toBe(true);
     expect(els.syncEl.title).toBe("已同步");
@@ -58,5 +60,16 @@ describe("弹窗快照渲染", () => {
     expect(elsFromSnapshot.cardsEl.innerHTML).toContain("Grok Bot");
     expect(elsFromSnapshot.cardsEl.innerHTML).not.toContain("DeepSeek");
     expect(elsFromSnapshot.cardsEl.innerHTML.match(/class="row"/g)?.length).toBe(1);
+
+    const elsAdded = elements();
+    renderPopupSnapshot(elsAdded, {
+      snapshot,
+      lastSyncOk: true,
+      enabledProviders: ["notebooklm", "antigravity"],
+    });
+    expect(elsAdded.cardsEl.innerHTML).toContain("Antigravity");
+    expect(elsAdded.cardsEl.innerHTML).toContain("NotebookLM");
+    expect(elsAdded.cardsEl.innerHTML).not.toContain("DeepSeek");
+    expect(elsAdded.cardsEl.innerHTML.match(/class="row"/g)?.length).toBe(2);
   });
 });

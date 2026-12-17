@@ -1,4 +1,5 @@
 import {
+  isProviderId,
   parseOptionalEnabledProviders,
   PROVIDER_ORDER,
   SNAPSHOT_VERSION,
@@ -69,6 +70,19 @@ export function isUsageSnapshot(value: unknown): value is UsageSnapshot {
     return false;
   }
   return record.cards.every(isProviderCardShape);
+}
+
+/** 只保留归一化单张卡片，去掉任何疑似密钥字段。 */
+export function sanitizeProviderCard(value: unknown): ProviderCard | null {
+  const stripped = stripForbiddenFields(value);
+  if (!isProviderCardShape(stripped)) {
+    return null;
+  }
+  const card = stripped as ProviderCard;
+  if (!isProviderId(card.id)) {
+    return null;
+  }
+  return card;
 }
 
 /** 只保留归一化快照，去掉任何疑似密钥字段。 */

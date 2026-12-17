@@ -18,6 +18,7 @@ import {
   type WidgetConfig,
   type WidgetStore,
 } from "./persist.js";
+import { collectAntigravityLocal } from "./antigravity.js";
 import { createSyncServer, type SyncServer } from "./sync-server.js";
 import {
   computeWidgetWindowHeight,
@@ -335,6 +336,7 @@ async function start(): Promise<void> {
         rebuildTrayMenu();
         broadcast();
       },
+      getAntigravityCard: () => collectAntigravityLocal(),
     });
   } catch (error) {
     lastError =

@@ -7,16 +7,20 @@ import {
   type UsageSnapshot,
 } from "@ai-usage-tracker/shared";
 import {
+  collectAntigravity,
   collectCursor,
   collectDeepSeek,
+  collectGeminiWeb,
   collectGrokBot,
   collectMoonshot,
+  collectNotebookLM,
 } from "./adapters/index.js";
 import {
   loadCache,
   loadKimiConsoleSession,
   loadSettings,
   saveCache,
+  saveSettings,
   type ExtensionSettings,
 } from "./storage.js";
 
@@ -33,7 +37,7 @@ export async function collectUsage(
   const enabled = new Set<ProviderId>(enabledProviders);
   const cache = await loadCache();
   const kimiSession = enabled.has("moonshot") ? await loadKimiConsoleSession() : undefined;
-  const [deepseek, moonshot, cursor, grok] = await Promise.all([
+  const [deepseek, moonshot, cursor, grok, antigravity, geminiWeb, notebooklm] = await Promise.all([
     enabled.has("deepseek")
       ? collectDeepSeek({
           apiKey: settings.deepseekApiKey,
@@ -51,6 +55,25 @@ export async function collectUsage(
       : Promise.resolve(undefined),
     enabled.has("cursor") ? collectCursor(now) : Promise.resolve(undefined),
     enabled.has("grok-bot") ? collectGrokBot(now) : Promise.resolve(undefined),
+    enabled.has("antigravity")
+      ? collectAntigravity({
+          syncToken: settings.syncToken,
+          now,
+          onSyncToken: settingsOverride
+            ? undefined
+            : async (token) => {
+                const latest = await loadSettings();
+                await saveSettings({ ...latest, syncToken: token });
+              },
+        })
+      : Promise.resolve(undefined),
+    enabled.has("gemini-web")
+      ? collectGeminiWeb({
+          accountIndex: settings.geminiAccountIndex,
+          now,
+        })
+      : Promise.resolve(undefined),
+    enabled.has("notebooklm") ? collectNotebookLM(now) : Promise.resolve(undefined),
   ]);
 
   if (deepseek || moonshot) {
@@ -65,6 +88,9 @@ export async function collectUsage(
     moonshot: moonshot?.card,
     cursor,
     "grok-bot": grok,
+    antigravity,
+    "gemini-web": geminiWeb,
+    notebooklm,
   };
   const cards = enabledProviders
     .map((id) => byId[id])

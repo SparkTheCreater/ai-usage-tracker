@@ -9,13 +9,13 @@ import {
   type UsageMetric,
 } from "./types.js";
 
-/** 插件弹窗固定尺寸：刚好容纳顶部工具栏与四家紧凑模块，无纵向滚动。 */
+/** 插件弹窗固定尺寸：刚好容纳顶部工具栏与七家紧凑模块，无纵向滚动。 */
 export const POPUP_WIDTH_PX = 340;
-export const POPUP_HEIGHT_PX = 341;
+export const POPUP_HEIGHT_PX = 630;
 
 /** 桌面小组件窗口尺寸（含 8px 透明边距），内部不可滚动。 */
 export const WIDGET_WINDOW_WIDTH_PX = 356;
-export const WIDGET_WINDOW_HEIGHT_PX = 357;
+export const WIDGET_WINDOW_HEIGHT_PX = 646;
 
 const WIDGET_CHROME_HEIGHT_PX = 61;
 const PROVIDER_ROW_HEIGHT_PX: Record<ProviderId, number> = {
@@ -23,9 +23,12 @@ const PROVIDER_ROW_HEIGHT_PX: Record<ProviderId, number> = {
   moonshot: 64,
   cursor: 114,
   "grok-bot": 54,
+  antigravity: 128,
+  "gemini-web": 79,
+  notebooklm: 82,
 };
 
-/** 根据展示的工具列表计算桌面小组件窗口高度；全部展示时与默认 357px 一致。 */
+/** 根据展示的工具列表计算桌面小组件窗口高度；全部展示时与默认 646px 一致。 */
 export function computeWidgetWindowHeight(enabledProviders?: ProviderId[]): number {
   const providers = normalizeEnabledProviders(enabledProviders);
   return providers.reduce(
@@ -53,7 +56,11 @@ export function formatCompactPeriod(period?: BillingPeriod): string {
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
     return "";
   }
-  if (period.kind === "weekly-quota") {
+  if (
+    period.kind === "weekly-quota" ||
+    period.kind === "quota-window" ||
+    period.kind === "rolling-quota"
+  ) {
     return formatCompactDateTime(end);
   }
   // 自然月的 end 为下月 1 日 00:00（不含）；订阅周期沿用起止日当天。
@@ -71,8 +78,17 @@ export function compactProviderTitle(card: ProviderCard): string {
   if (card.id === "grok-bot") {
     return "Grok Bot";
   }
+  if (card.id === "antigravity") {
+    return "Antigravity";
+  }
   if (card.id === "cursor") {
     return card.title.trim() || "Cursor";
+  }
+  if (card.id === "gemini-web") {
+    return card.title.trim() || "Gemini Web";
+  }
+  if (card.id === "notebooklm") {
+    return card.title.trim() || "NotebookLM";
   }
   return card.title;
 }
@@ -85,7 +101,14 @@ export function compactMetricLabel(metric: UsageMetric): string {
     "total-pool": "用量",
     balance: "余额",
     spend: "本月",
+    "five-hour-quota": "5小时",
+    "rolling-quota": "5小时",
     "weekly-quota": "本周",
+    notebooks: "笔记本",
+    "gemini-weekly": "Gemini 周",
+    "gemini-5h": "Gemini 5h",
+    "3p-weekly": "Claude/GPT 周",
+    "3p-5h": "Claude/GPT 5h",
   };
   const mapped = byId[metric.id];
   if (mapped) {
@@ -169,7 +192,7 @@ function renderBar(metric: UsageMetric): string {
   </div>`;
 }
 
-/** 无快照或缺少某家服务时，补齐四行骨架，避免只留下一个「—」。 */
+/** 无快照或缺少某家服务时，补齐七行骨架，避免只留下一个「—」。 */
 export function compactPlaceholderCard(id: ProviderId): ProviderCard {
   return makeCard(id, { status: "unavailable", metrics: [] });
 }

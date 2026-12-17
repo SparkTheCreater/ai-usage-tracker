@@ -1,12 +1,15 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import {
+  sanitizeProviderCard,
   sanitizeUsageSnapshot,
+  SYNC_ANTIGRAVITY_PATH,
   SYNC_HEALTH_PATH,
   SYNC_HOST,
   SYNC_PAIRING_PATH,
   SYNC_PATH,
   SYNC_PORT,
   SYNC_TOKEN_HEADER,
+  type ProviderCard,
   type UsageSnapshot,
 } from "@ai-usage-tracker/shared";
 import { tokensMatch } from "./token.js";
@@ -19,6 +22,7 @@ export interface SyncServerOptions {
   token: string;
   getSnapshot: () => UsageSnapshot | null;
   onSnapshot: (snapshot: UsageSnapshot) => Promise<void> | void;
+  getAntigravityCard?: () => Promise<ProviderCard> | ProviderCard;
 }
 
 export interface SyncServer {
@@ -117,6 +121,31 @@ async function handleUsage(req: IncomingMessage, res: ServerResponse, options: S
   send(res, 405, { ok: false, message: "不支持的请求方法" });
 }
 
+async function handleAntigravity(
+  req: IncomingMessage,
+  res: ServerResponse,
+  options: SyncServerOptions,
+): Promise<void> {
+  if (!isAuthorized(req, options.token)) {
+    send(res, 401, { ok: false, message: "同步 Token 无效或缺失" });
+    return;
+  }
+  if (req.method !== "GET") {
+    send(res, 405, { ok: false, message: "不支持的请求方法" });
+    return;
+  }
+  if (!options.getAntigravityCard) {
+    send(res, 503, { ok: false, message: "本机未启用 Antigravity 采集" });
+    return;
+  }
+  const card = sanitizeProviderCard(await options.getAntigravityCard());
+  if (!card || card.id !== "antigravity") {
+    send(res, 500, { ok: false, message: "Antigravity 用量数据格式无效" });
+    return;
+  }
+  send(res, 200, { ok: true, card });
+}
+
 async function handle(
   req: IncomingMessage,
   res: ServerResponse,
@@ -136,6 +165,11 @@ async function handle(
 
   if (url.pathname === SYNC_PAIRING_PATH) {
     handlePairing(req, res, options.token);
+    return;
+  }
+
+  if (url.pathname === SYNC_ANTIGRAVITY_PATH) {
+    await handleAntigravity(req, res, options);
     return;
   }
 

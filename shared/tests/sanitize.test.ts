@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   SNAPSHOT_VERSION,
   generateDemoSnapshot,
+  sanitizeProviderCard,
   sanitizeUsageSnapshot,
   stripForbiddenFields,
 } from "../src/index.js";
@@ -51,7 +52,7 @@ describe("快照脱敏与校验", () => {
     ).toBeNull();
   });
 
-  it("演示快照包含四家卡片且标记为 demo", () => {
+  it("演示快照包含七家卡片且标记为 demo", () => {
     const demo = generateDemoSnapshot(new Date("2026-12-01T08:00:00.000Z"));
     expect(demo.demo).toBe(true);
     expect(demo.cards.map((card) => card.id)).toEqual([
@@ -59,8 +60,25 @@ describe("快照脱敏与校验", () => {
       "moonshot",
       "cursor",
       "grok-bot",
+      "antigravity",
+      "gemini-web",
+      "notebooklm",
     ]);
     expect(sanitizeUsageSnapshot(demo)?.demo).toBe(true);
+  });
+
+  it("单张卡片脱敏会剔除密钥字段并拦截非法供应商 ID", () => {
+    const sanitized = sanitizeProviderCard({
+      id: "antigravity",
+      title: "Antigravity",
+      status: "ok",
+      apiKey: "secret",
+      metrics: [{ id: "gemini-5h", label: "Gemini 5小时", kind: "progress", percent: 20 }],
+    });
+    expect(sanitized?.id).toBe("antigravity");
+    expect(sanitized).not.toHaveProperty("apiKey");
+    expect(sanitizeProviderCard({ id: "unknown", title: "X", status: "ok", metrics: [] })).toBeNull();
+    expect(sanitizeProviderCard(null)).toBeNull();
   });
 });
 
@@ -128,15 +146,23 @@ describe("快照脱敏与校验", () => {
     const snapshot = sanitizeUsageSnapshot({
       version: SNAPSHOT_VERSION,
       generatedAt: "2026-12-01T00:00:00.000Z",
-      enabledProviders: ["cursor", "deepseek", "cursor", "invalid"],
+      enabledProviders: ["cursor", "deepseek", "cursor", "invalid", "notebooklm", "antigravity"],
       cards: [
         { id: "deepseek", title: "DeepSeek", status: "ok", metrics: [] },
         { id: "moonshot", title: "Kimi", status: "ok", metrics: [] },
         { id: "cursor", title: "Cursor", status: "ok", metrics: [] },
+        { id: "antigravity", title: "Antigravity", status: "ok", metrics: [] },
+        { id: "gemini-web", title: "Gemini Web", status: "ok", metrics: [] },
+        { id: "notebooklm", title: "NotebookLM", status: "ok", metrics: [] },
       ],
     });
-    expect(snapshot?.enabledProviders).toEqual(["deepseek", "cursor"]);
-    expect(snapshot?.cards.map((card) => card.id)).toEqual(["deepseek", "cursor"]);
+    expect(snapshot?.enabledProviders).toEqual(["deepseek", "cursor", "antigravity", "notebooklm"]);
+    expect(snapshot?.cards.map((card) => card.id)).toEqual([
+      "deepseek",
+      "cursor",
+      "antigravity",
+      "notebooklm",
+    ]);
 
     const legacy = sanitizeUsageSnapshot({
       version: SNAPSHOT_VERSION,

@@ -140,6 +140,19 @@ vi.mock("../src/sync-server.js", () => ({
   createSyncServer: (...args: unknown[]) => createSyncServer(...args),
 }));
 
+const { collectAntigravityLocalMock } = vi.hoisted(() => ({
+  collectAntigravityLocalMock: vi.fn(async () => ({
+    id: "antigravity",
+    title: "Antigravity",
+    status: "ok",
+    metrics: [],
+  })),
+}));
+
+vi.mock("../src/antigravity.js", () => ({
+  collectAntigravityLocal: (...args: unknown[]) => collectAntigravityLocalMock(...args),
+}));
+
 afterEach(async () => {
   await new Promise((resolve) => setTimeout(resolve, 200));
   vi.resetModules();
@@ -247,6 +260,12 @@ describe("桌面主进程", () => {
     appListeners["second-instance"]?.[0]?.();
     appListeners["window-all-closed"]?.[0]?.();
     expect(app.quit).toHaveBeenCalled();
+
+    const serverOptions = createSyncServer.mock.calls[0]?.[0] as {
+      getAntigravityCard?: () => Promise<unknown>;
+    };
+    await expect(serverOptions.getAntigravityCard?.()).resolves.toMatchObject({ id: "antigravity" });
+    expect(collectAntigravityLocalMock).toHaveBeenCalled();
 
     const server = await createSyncServer.mock.results[0]?.value;
     template.find((item) => item.label === "退出")?.click?.();
@@ -399,6 +418,9 @@ describe("桌面主进程", () => {
     expect(initialSubmenu.find((item) => item.label === "DeepSeek")?.checked).toBe(true);
     expect(initialSubmenu.find((item) => item.label === "Cursor 订阅")?.checked).toBe(true);
     expect(initialSubmenu.find((item) => item.label === "Grok Bot（已在插件中关闭）")?.enabled).toBe(false);
+    expect(initialSubmenu.find((item) => item.label === "Antigravity（已在插件中关闭）")?.enabled).toBe(false);
+    expect(initialSubmenu.find((item) => item.label === "Gemini Web（已在插件中关闭）")?.enabled).toBe(false);
+    expect(initialSubmenu.find((item) => item.label === "NotebookLM（已在插件中关闭）")?.enabled).toBe(false);
     expect(initialSubmenu.find((item) => item.label === "跟随插件设置")?.enabled).toBe(false);
 
     // 取消勾选 DeepSeek，只保留 Cursor

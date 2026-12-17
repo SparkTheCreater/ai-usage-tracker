@@ -92,7 +92,8 @@ h1 {
   min-height: 0;
   background: var(--card);
   border-radius: 14px;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
 }

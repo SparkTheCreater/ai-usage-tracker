@@ -4,11 +4,14 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   generateDemoSnapshot,
+  makeCard,
+  SYNC_ANTIGRAVITY_PATH,
   SYNC_HEALTH_PATH,
   SYNC_PAIRING_PATH,
   SYNC_PATH,
   SYNC_PORT,
   SYNC_TOKEN_HEADER,
+  type ProviderCard,
   type UsageSnapshot,
 } from "@ai-usage-tracker/shared";
 import { createWidgetStore } from "../src/persist.js";
@@ -107,6 +110,7 @@ describe("本机同步服务", () => {
       expect(current.snapshot).not.toHaveProperty("apiKey");
       const loaded = await store.loadSnapshot();
       expect(loaded?.cards.map((card) => card.id)).toContain("grok-bot");
+      expect(loaded?.cards.map((card) => card.id)).toContain("gemini-web");
       expect(JSON.stringify(loaded)).not.toContain("sk-should-not-persist");
 
       const readBack = await fetch(`${url}/api/usage`, {
@@ -144,7 +148,7 @@ describe("本机同步服务", () => {
 
   it("响应 CORS 预检，方便浏览器插件跨源推送", async () => {
     await withServer(async ({ url }) => {
-      for (const path of [SYNC_PATH, SYNC_PAIRING_PATH, SYNC_HEALTH_PATH]) {
+      for (const path of [SYNC_PATH, SYNC_PAIRING_PATH, SYNC_HEALTH_PATH, SYNC_ANTIGRAVITY_PATH]) {
         const response = await fetch(`${url}${path}`, { method: "OPTIONS" });
         expect(response.status).toBe(204);
         expect(response.headers.get("access-control-allow-origin")).toBe("*");
@@ -265,7 +269,8 @@ describe("本机同步服务", () => {
     await withServer(async ({ url, token, store }) => {
       const snapshot = generateDemoSnapshot(new Date("2026-12-01T08:00:00.000Z"), [
         "deepseek",
-        "cursor",
+        "antigravity",
+        "notebooklm",
       ]);
       const response = await fetch(`${url}/api/usage`, {
         method: "POST",
@@ -274,14 +279,80 @@ describe("本机同步服务", () => {
       });
       expect(response.status).toBe(200);
       const loaded = await store.loadSnapshot();
-      expect(loaded?.enabledProviders).toEqual(["deepseek", "cursor"]);
-      expect(loaded?.cards.map((card) => card.id)).toEqual(["deepseek", "cursor"]);
+      expect(loaded?.enabledProviders).toEqual(["deepseek", "antigravity", "notebooklm"]);
+      expect(loaded?.cards.map((card) => card.id)).toEqual(["deepseek", "antigravity", "notebooklm"]);
 
       const readBack = await fetch(`${url}/api/usage`, {
         headers: { [SYNC_TOKEN_HEADER]: token },
       });
       const body = (await readBack.json()) as { ok: boolean; snapshot: UsageSnapshot };
-      expect(body.snapshot.enabledProviders).toEqual(["deepseek", "cursor"]);
-      expect(body.snapshot.cards.map((card) => card.id)).toEqual(["deepseek", "cursor"]);
+      expect(body.snapshot.enabledProviders).toEqual(["deepseek", "antigravity", "notebooklm"]);
+      expect(body.snapshot.cards.map((card) => card.id)).toEqual([
+        "deepseek",
+        "antigravity",
+        "notebooklm",
+      ]);
     });
+  });
+
+  it("Antigravity 接口受 Token 保护，脱敏返回卡片并处理禁用、方法错误与非法卡片", async () => {
+    const token = generateSyncToken();
+    const disabledServer = await createSyncServer({
+      host: "127.0.0.1",
+      port: 0,
+      token,
+      getSnapshot: () => null,
+      onSnapshot: () => undefined,
+    });
+    try {
+      const unauth = await fetch(`${disabledServer.url}${SYNC_ANTIGRAVITY_PATH}`);
+      expect(unauth.status).toBe(401);
+
+      const badMethod = await fetch(`${disabledServer.url}${SYNC_ANTIGRAVITY_PATH}`, {
+        method: "POST",
+        headers: { [SYNC_TOKEN_HEADER]: token },
+      });
+      expect(badMethod.status).toBe(405);
+
+      const disabled = await fetch(`${disabledServer.url}${SYNC_ANTIGRAVITY_PATH}`, {
+        headers: { [SYNC_TOKEN_HEADER]: token },
+      });
+      expect(disabled.status).toBe(503);
+    } finally {
+      await disabledServer.close();
+    }
+
+    let nextCard: ProviderCard = Object.assign(
+      makeCard("antigravity", {
+        status: "ok",
+        metrics: [{ id: "gemini-5h", label: "Gemini 5小时", kind: "progress", percent: 45 }],
+      }),
+      { apiKey: "secret-should-strip" },
+    );
+    const server = await createSyncServer({
+      host: "127.0.0.1",
+      port: 0,
+      token,
+      getSnapshot: () => null,
+      onSnapshot: () => undefined,
+      getAntigravityCard: async () => nextCard,
+    });
+    try {
+      const ok = await fetch(`${server.url}${SYNC_ANTIGRAVITY_PATH}`, {
+        headers: { [SYNC_TOKEN_HEADER]: token },
+      });
+      expect(ok.status).toBe(200);
+      const body = (await ok.json()) as { ok: boolean; card: ProviderCard };
+      expect(body.ok).toBe(true);
+      expect(body.card.id).toBe("antigravity");
+      expect(body.card).not.toHaveProperty("apiKey");
+
+      nextCard = makeCard("deepseek");
+      const wrongId = await fetch(`${server.url}${SYNC_ANTIGRAVITY_PATH}`, {
+        headers: { [SYNC_TOKEN_HEADER]: token },
+      });
+      expect(wrongId.status).toBe(500);
+    } finally {
+      await server.close();
+    }
   });

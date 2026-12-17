@@ -32,9 +32,17 @@ describe("选项页", () => {
       "status",
       "deepseekApiKey",
       "moonshotApiKey",
+      "geminiAccountIndex",
       "demoMode",
       "syncToken",
       "refreshIntervalMinutes",
+      "provider-deepseek",
+      "provider-moonshot",
+      "provider-cursor",
+      "provider-grok-bot",
+      "provider-antigravity",
+      "provider-gemini-web",
+      "provider-notebooklm",
       "diagnostics",
       "diagnosticsBody",
     ]);
@@ -42,6 +50,7 @@ describe("选项页", () => {
     const local = storageArea({
       deepseekApiKey: "sk-ds",
       moonshotApiKey: "sk-ms",
+      geminiAccountIndex: "2",
       syncToken: "token-1",
       demoMode: true,
       refreshIntervalMinutes: 30,
@@ -66,9 +75,21 @@ describe("选项页", () => {
       expect(nodes.deepseekApiKey.value).toBe("sk-ds");
     });
     expect(nodes.moonshotApiKey.value).toBe("sk-ms");
+    expect(nodes.geminiAccountIndex.value).toBe("2");
     expect(nodes.demoMode.checked).toBe(true);
     expect(nodes.syncToken.value).toBe("token-1");
     expect(nodes.refreshIntervalMinutes.value).toBe("30");
+    for (const id of [
+      "provider-deepseek",
+      "provider-moonshot",
+      "provider-cursor",
+      "provider-grok-bot",
+      "provider-antigravity",
+      "provider-gemini-web",
+      "provider-notebooklm",
+    ]) {
+      expect(nodes[id].checked).toBe(true);
+    }
     expect(nodes.diagnostics.hidden).toBe(false);
     expect(nodes.diagnosticsBody.textContent).toContain("console.get_user_summary.status: 200");
   });
@@ -114,6 +135,7 @@ describe("选项页", () => {
       "status",
       "deepseekApiKey",
       "moonshotApiKey",
+      "geminiAccountIndex",
       "demoMode",
       "syncToken",
       "refreshIntervalMinutes",
@@ -137,6 +159,7 @@ describe("选项页", () => {
     });
     nodes.deepseekApiKey.value = " sk-new ";
     nodes.moonshotApiKey.value = " sk-kimi ";
+    nodes.geminiAccountIndex.value = " 4 ";
     nodes.demoMode.checked = true;
     nodes.refreshIntervalMinutes.value = "60";
     nodes.form.dispatch("submit", { preventDefault() {} });
@@ -145,11 +168,21 @@ describe("选项页", () => {
     });
     expect(local.store.deepseekApiKey).toBe("sk-new");
     expect(local.store.moonshotApiKey).toBe("sk-kimi");
+    expect(local.store.geminiAccountIndex).toBe("4");
+    expect(nodes.geminiAccountIndex.value).toBe("4");
     expect(local.store.demoMode).toBe(true);
     expect(local.store.refreshIntervalMinutes).toBe(60);
     expect(sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({ type: "SETTINGS_UPDATED" }),
     );
+
+    // 非法账号序号保存时会同步清空输入框显示
+    nodes.geminiAccountIndex.value = "abc";
+    nodes.form.dispatch("submit", { preventDefault() {} });
+    await vi.waitFor(() => {
+      expect(local.store.geminiAccountIndex).toBe("");
+    });
+    expect(nodes.geminiAccountIndex.value).toBe("");
   });
 });
 
@@ -280,13 +313,16 @@ describe("选项页", () => {
       "provider-moonshot",
       "provider-cursor",
       "provider-grok-bot",
+      "provider-antigravity",
+      "provider-gemini-web",
+      "provider-notebooklm",
       "diagnostics",
       "diagnosticsBody",
     ]);
     const local = storageArea({
       syncToken: "token-1",
       refreshIntervalMinutes: 15,
-      enabledProviders: ["deepseek", "cursor"],
+      enabledProviders: ["deepseek", "cursor", "antigravity"],
     });
     const sendMessage = vi.fn(async () => ({}));
     vi.stubGlobal("chrome", {
@@ -302,25 +338,30 @@ describe("选项页", () => {
     expect(nodes["provider-moonshot"].checked).toBe(false);
     expect(nodes["provider-cursor"].checked).toBe(true);
     expect(nodes["provider-grok-bot"].checked).toBe(false);
+    expect(nodes["provider-antigravity"].checked).toBe(true);
+    expect(nodes["provider-gemini-web"].checked).toBe(false);
+    expect(nodes["provider-notebooklm"].checked).toBe(false);
 
     nodes["provider-deepseek"].checked = false;
     nodes["provider-cursor"].checked = false;
+    nodes["provider-antigravity"].checked = false;
     nodes.form.dispatch("submit", { preventDefault() {} });
     expect(nodes.status.textContent).toBe("请至少选择一个要展示的 AI 工具。");
     expect(local.set).not.toHaveBeenCalled();
 
     nodes["provider-moonshot"].checked = true;
     nodes["provider-grok-bot"].checked = true;
+    nodes["provider-notebooklm"].checked = true;
     nodes.form.dispatch("submit", { preventDefault() {} });
     await vi.waitFor(() => {
       expect(nodes.status.textContent).toBe("已保存，并开始刷新用量。");
     });
-    expect(local.store.enabledProviders).toEqual(["moonshot", "grok-bot"]);
+    expect(local.store.enabledProviders).toEqual(["moonshot", "grok-bot", "notebooklm"]);
     expect(sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         type: "SETTINGS_UPDATED",
         settings: expect.objectContaining({
-          enabledProviders: ["moonshot", "grok-bot"],
+          enabledProviders: ["moonshot", "grok-bot", "notebooklm"],
         }),
       }),
     );

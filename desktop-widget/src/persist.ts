@@ -179,7 +179,7 @@ export function createWidgetStore(userDataDir: string) {
         const raw = await readJson(snapshotPath);
         return sanitizeUsageSnapshot(raw);
       } catch {
-        // 损坏或旧格式文件不应中断启动，交给界面渲染四行骨架。
+        // 损坏或旧格式文件不应中断启动，交给界面渲染空骨架。
         return null;
       }
     },

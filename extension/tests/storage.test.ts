@@ -52,10 +52,19 @@ describe("插件存储", () => {
     const settings = await loadSettings();
     expect(settings.deepseekApiKey).toBe("sk-a");
     expect(settings.moonshotApiKey).toBe("");
+    expect(settings.geminiAccountIndex).toBe("");
     expect(settings.syncToken).toBe("");
     expect(settings.demoMode).toBe(false);
     expect(settings.refreshIntervalMinutes).toBe(30);
-    expect(settings.enabledProviders).toEqual(["deepseek", "moonshot", "cursor", "grok-bot"]);
+    expect(settings.enabledProviders).toEqual([
+      "deepseek",
+      "moonshot",
+      "cursor",
+      "grok-bot",
+      "antigravity",
+      "gemini-web",
+      "notebooklm",
+    ]);
   });
 
   it("非法刷新间隔回退为 15，保存时只写入规范化后的字段", async () => {
@@ -67,6 +76,7 @@ describe("插件存储", () => {
     await saveSettings({
       deepseekApiKey: "a",
       moonshotApiKey: "b",
+      geminiAccountIndex: " 2 ",
       syncToken: "t",
       demoMode: true,
       refreshIntervalMinutes: 999,
@@ -75,6 +85,7 @@ describe("插件存储", () => {
     expect(local.store).toMatchObject({
       deepseekApiKey: "a",
       moonshotApiKey: "b",
+      geminiAccountIndex: "2",
       syncToken: "t",
       demoMode: true,
       refreshIntervalMinutes: 15,

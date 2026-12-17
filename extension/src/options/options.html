@@ -25,6 +25,12 @@
           </label>
           <p class="hint">可选。登录 platform.kimi.com 或 platform.moonshot.cn 后即可读取。</p>
 
+          <label>
+            Gemini Web 账号序号（/u/N）
+            <input id="geminiAccountIndex" type="text" inputmode="numeric" maxlength="1" autocomplete="off" placeholder="留空自动识别，多账号可填 0–9" />
+          </label>
+          <p class="hint">可选。无需 API Key，在本浏览器登录 gemini.google.com/usage 即可读取 5 小时与每周额度。</p>
+
           <fieldset class="provider-group">
             <legend>展示的 AI 工具</legend>
             <div class="provider-list">
@@ -44,6 +50,18 @@
                 <input id="provider-grok-bot" type="checkbox" value="grok-bot" />
                 Grok Bot
               </label>
+              <label class="row provider-item">
+                <input id="provider-antigravity" type="checkbox" value="antigravity" />
+                Antigravity
+              </label>
+              <label class="row provider-item">
+                <input id="provider-gemini-web" type="checkbox" value="gemini-web" />
+                Gemini Web
+              </label>
+              <label class="row provider-item">
+                <input id="provider-notebooklm" type="checkbox" value="notebooklm" />
+                NotebookLM
+              </label>
             </div>
             <p class="hint">自定义选择在插件弹窗和桌面小组件中展示的 AI 工具类型（至少选择一项）。</p>
           </fieldset>
@@ -57,7 +75,7 @@
             与桌面小组件同步的 Token
             <input id="syncToken" type="password" autocomplete="off" placeholder="小组件运行时会自动获取，也可手动粘贴" />
           </label>
-          <p class="hint">本机小组件运行时会自动配对。也可从托盘菜单复制 Token 后在此手动粘贴。只把脱敏后的用量快照推送到 127.0.0.1:47891。</p>
+          <p class="hint">本机小组件运行时会自动配对。也可从托盘菜单复制 Token 后在此手动粘贴。只把脱敏后的用量快照推送到 127.0.0.1:47891；Antigravity 用量也会通过运行中的本机小组件调用 agy CLI 自动读取，无需额外填写密钥。</p>
 
           <label>
             自动刷新间隔
