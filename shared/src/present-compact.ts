@@ -174,6 +174,43 @@ export function compactMetricValue(metric: UsageMetric): string {
   return "—";
 }
 
+/**
+ * Gemini Web 同时有 5 小时与本周两个窗口，卡片 period 取的是 5 小时窗口的重置，
+ * 行首只显示一个时间会让人以为「本周」的重置解析错了（#13）。
+ * 因此紧凑列表里把各自的重置时间附在对应窗口的用量后面，并隐藏行首时间。
+ */
+const GEMINI_WEB_WINDOW_METRIC_IDS: ReadonlySet<string> = new Set([
+  "five-hour-quota",
+  "weekly-quota",
+]);
+
+const RESET_NOTE_PATTERN = /重置\s*(\d{4})年(\d{1,2})月(\d{1,2})日\s+(\d{1,2}):(\d{2})/;
+
+/** 从指标备注「重置 2026年12月23日 11:11」提取紧凑时间「12/23 11:11」。 */
+export function compactMetricResetTime(metric: UsageMetric): string | undefined {
+  if (!metric.note) {
+    return undefined;
+  }
+  const match = RESET_NOTE_PATTERN.exec(metric.note);
+  if (!match) {
+    return undefined;
+  }
+  const [, , month, day, hour, minute] = match;
+  return `${Number(month)}/${Number(day)} ${hour!.padStart(2, "0")}:${minute}`;
+}
+
+function isGeminiWebWindowMetric(card: ProviderCard, metric: UsageMetric): boolean {
+  return card.id === "gemini-web" && GEMINI_WEB_WINDOW_METRIC_IDS.has(metric.id);
+}
+
+function compactMetricResetSuffix(card: ProviderCard, metric: UsageMetric): string {
+  if (!isGeminiWebWindowMetric(card, metric)) {
+    return "";
+  }
+  const reset = compactMetricResetTime(metric);
+  return reset ? ` · ${reset} 重置` : "";
+}
+
 function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
@@ -189,12 +226,12 @@ function renderAmount(metric: UsageMetric): string {
   </div>`;
 }
 
-function renderBar(metric: UsageMetric): string {
+function renderBar(metric: UsageMetric, resetSuffix = ""): string {
   const percent = Math.max(0, Math.min(metric.percent || 0, 100));
   return `<div class="meter">
     <div class="meter-row">
       <span class="label">${escapeHtml(compactMetricLabel(metric))}</span>
-      <span class="value">${escapeHtml(compactMetricValue(metric))}</span>
+      <span class="value">${escapeHtml(compactMetricValue(metric) + resetSuffix)}</span>
     </div>
     <div class="bar" aria-hidden="true"><div class="bar-fill" style="width:${percent}%"></div></div>
   </div>`;
@@ -231,10 +268,13 @@ export function renderCompactSheetHtml(
           metric.kind !== "balance" && metric.kind !== "spend" && metric.kind !== "progress",
       );
       const status = compactStatusText(card);
-      const period = formatCompactPeriod(card.period);
+      const perWindowReset = visible.some(
+        (metric) => isGeminiWebWindowMetric(card, metric) && compactMetricResetTime(metric),
+      );
+      const period = perWindowReset ? "" : formatCompactPeriod(card.period);
       const body = [
         amounts.length > 0 ? `<div class="amounts">${amounts.map(renderAmount).join("")}</div>` : "",
-        bars.map(renderBar).join(""),
+        bars.map((metric) => renderBar(metric, compactMetricResetSuffix(card, metric))).join(""),
         extras.map(renderAmount).join(""),
         status ? `<div class="fallback">${escapeHtml(status)}</div>` : "",
       ]

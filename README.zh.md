@@ -89,7 +89,7 @@ ai-usage-tracker/
 | Cursor 订阅 | 你的订阅周期（不是自然月） | 复用 `cursor.com` 登录 Cookie，展示周期起止、Included（Cursor）与 Others（第三方）两条进度条，以及 On-Demand 按需计费。卡片底部可展开脱敏诊断信息 | 未登录或字段缺失时显示说明，不把 Cursor 的月度双池和 Grok Bot 混在一起。0% 也会正常渲染 |
 | Grok Bot | 独立的周额度周期 | 复用同一套 `cursor.com` 登录态，读取本周已用比例和下次重置时间（按北京时间显示） | 非官方接口。失败或字段为空时，提示到「Grok Bot 设置 → Usage & billing」（或 [cursor.com/dashboard](https://cursor.com/dashboard)）查看，绝不编造数字 |
 | Antigravity | 独立的 5 小时与周额度窗口 | 本机桌面小组件调用 `agy usage --json`，通过受 `X-Sync-Token` 保护的 `127.0.0.1:47891/api/antigravity` 返回归一化卡片，展示 Gemini 与 Claude / GPT 的周额度、5 小时已用进度及下次重置时间（北京时间） | 未启动桌面小组件、未安装 `agy` 或尚未登录时给出明确提示，绝不编造数字 |
-| Gemini Web | 5 小时滚动窗口 + 每周额度周期 | 复用同一浏览器里的 `gemini.google.com` 登录态，读取 5 小时额度与本周额度比例及下次重置时间（按北京时间显示）；多 Google 账号时自动探测 `/u/0`–`/u/3`，也可在设置里指定账号序号 `/u/N` | 非官方网页接口。未登录、触发人机验证或接口变更时提示打开 [gemini.google.com/usage](https://gemini.google.com/usage) 查看，绝不编造数字 |
+| Gemini Web | 5 小时滚动窗口 + 每周额度周期 | 复用同一浏览器里的 `gemini.google.com` 登录态，读取 5 小时额度与本周额度比例及下次重置时间（按北京时间显示）；紧凑列表中两个窗口各自在用量后标注自己的重置时间（如「5小时 0% · 12/18 13:11 重置」「本周 8.2% · 12/23 11:11 重置」），该行行首不再显示单个时间；多 Google 账号时自动探测 `/u/0`–`/u/3`，也可在设置里指定账号序号 `/u/N` | 非官方网页接口。未登录、触发人机验证或接口变更时提示打开 [gemini.google.com/usage](https://gemini.google.com/usage) 查看，绝不编造数字 |
 | NotebookLM | 独立的 5 小时滚动窗口与周额度周期 | 复用同一浏览器的 Google 登录态访问 `notebook.google.com` / `notebooklm.google.com`，读取实时算力用量（5 小时与本周已用比例及下次重置时间） | 非官方接口。账号未启用算力计量时，自动回退展示笔记本容量（已建笔记本数 / 账号上限）。未登录或接口异常时显示引导文案，绝不编造数字 |
 | Muse | 独立的周额度周期 | 复用同一浏览器的 `muse.ai` 登录态读取周限额已用比例、下次重置时间（北京时间）与额外的使用额度（如有） | 非官方接口（Next.js Server Action，支持从页面 chunk 动态发现最新 action ID）。未登录、地区受限或接口异常时引导打开 [muse.ai](https://muse.ai)（设置 → 通用 → 使用情况），绝不编造数字 |
 
