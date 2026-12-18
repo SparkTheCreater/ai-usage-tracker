@@ -1,4 +1,4 @@
-import { makeCard } from "../cards.js";
+import { makeCard, unavailableCard, withUpdatedAt } from "../cards.js";
 import { formatShanghaiDateTime, parseTimestamp } from "../periods.js";
 import {
   SHANGHAI_TIMEZONE,
@@ -151,7 +151,9 @@ function isAuthErrorText(text: string): boolean {
 }
 
 function isRegionOrWaitlistText(text: string): boolean {
-  return /waitlist|not\s+available\s+in\s+your\s+(?:region|country)|region|候补|地区/i.test(text);
+  return /waitlist|not\s+available\s+in\s+your\s+(?:region|country)|region[_\s-]?(?:restricted|blocked|unavailable)|候补|地区不可用|地区限制/i.test(
+    text,
+  );
 }
 
 function extractFlightPayloads(body: string): unknown[] {
@@ -244,7 +246,9 @@ function parseSubscriptionObject(subscription: Record<string, unknown>): MuseSub
   const state = asNonEmptyString(usage?.state);
   const rawPercent = asFiniteNumber(usage?.percentUsed);
   const percentUsed = rawPercent !== undefined ? clampPercent(rawPercent) : undefined;
-  const resetsAt = parseTimestamp(usage?.resetsAt) ?? undefined;
+  const parsedResetsAt = parseTimestamp(usage?.resetsAt) ?? undefined;
+  // 过滤 <= 0 的时间戳，避免产出 1970 年重置时间并污染重置提醒。
+  const resetsAt = parsedResetsAt && parsedResetsAt.getTime() > 0 ? parsedResetsAt : undefined;
   const quotaStatus = asNonEmptyString(usage?.quotaStatus);
   const statusSubtitle = asNonEmptyString(subscription.statusSubtitle);
 
@@ -303,9 +307,6 @@ export function parseMuseSubscriptionResponse(body: string): MuseParseResult {
       if (isAuthErrorText(reason)) {
         return { kind: "unauthenticated", reason };
       }
-      if (isRegionOrWaitlistText(reason)) {
-        return { kind: "unavailable", reason };
-      }
       return { kind: "unavailable", reason };
     }
 
@@ -348,11 +349,10 @@ export function buildMuseCard(
 ): ProviderCard {
   const now = options.now ?? new Date();
   const metrics: UsageMetric[] = [];
+  const resetsAt = usage.resetsAt && usage.resetsAt.getTime() > 0 ? usage.resetsAt : undefined;
 
   if (usage.percentUsed !== undefined) {
-    const note = usage.resetsAt
-      ? `重置 ${formatShanghaiDateTime(usage.resetsAt)}`
-      : usage.statusSubtitle;
+    const note = resetsAt ? `重置 ${formatShanghaiDateTime(resetsAt)}` : usage.statusSubtitle;
     metrics.push({
       id: "weekly-quota",
       label: "本周额度",
@@ -381,24 +381,37 @@ export function buildMuseCard(
     });
   }
 
-  if (usage.resetsAt) {
+  // 对齐 NotebookLM：没有任何进度指标（例如只有文本类额外额度）时不标记为 ok。
+  const hasProgress = metrics.some((metric) => metric.kind === "progress");
+  if (!hasProgress) {
+    const card = withUpdatedAt(
+      unavailableCard("muse", `当前 Muse 账号暂无法读取用量。${MUSE_GUIDANCE}`, {
+        unofficial: true,
+      }),
+      now,
+    );
+    return options.diagnostics ? { ...card, diagnostics: options.diagnostics } : card;
+  }
+
+  if (resetsAt) {
     metrics.push({
       id: "reset",
       label: "下次重置",
       kind: "datetime",
-      text: formatShanghaiDateTime(usage.resetsAt),
+      text: formatShanghaiDateTime(resetsAt),
     });
   }
 
-  const period = usage.resetsAt
-    ? {
-        start: new Date(usage.resetsAt.getTime() - WEEKLY_WINDOW_MS).toISOString(),
-        end: usage.resetsAt.toISOString(),
-        timeZone: SHANGHAI_TIMEZONE,
-        kind: "weekly-quota" as const,
-        label: `重置 ${formatShanghaiDateTime(usage.resetsAt)}`,
-      }
-    : undefined;
+  const period =
+    usage.percentUsed !== undefined && resetsAt
+      ? {
+          start: new Date(resetsAt.getTime() - WEEKLY_WINDOW_MS).toISOString(),
+          end: resetsAt.toISOString(),
+          timeZone: SHANGHAI_TIMEZONE,
+          kind: "weekly-quota" as const,
+          label: `重置 ${formatShanghaiDateTime(resetsAt)}`,
+        }
+      : undefined;
 
   return makeCard("muse", {
     title: usage.tierName || "Muse",

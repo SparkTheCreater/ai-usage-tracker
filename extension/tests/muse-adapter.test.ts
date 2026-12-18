@@ -6,6 +6,7 @@ import {
 } from "@ai-usage-tracker/shared";
 import {
   collectMuse,
+  isSameMuseOrigin,
   MUSE_AUTH_EXPIRED_MESSAGE,
   MUSE_RATE_LIMIT_MESSAGE,
   MUSE_REDIRECT_MESSAGE,
@@ -165,5 +166,122 @@ describe("Muse 适配器", () => {
     expect(card.diagnostics).toEqual(
       expect.arrayContaining([{ path: "muse.dnr_rule", value: "ok" }]),
     );
+  });
+  it("Server Action 返回 opaqueredirect 时提示登录或地区重定向", async () => {
+    stubMuseCookies([{ name: "__session", value: "ok" }]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        type: "opaqueredirect",
+        status: 0,
+        ok: false,
+        headers: new Headers(),
+        url: "",
+        text: async () => "",
+      })),
+    );
+    const card = await collectMuse(now);
+    expect(card.status).toBe("unavailable");
+    expect(card.message).toBe(MUSE_REDIRECT_MESSAGE);
+    expect(card.metrics).toEqual([]);
+  });
+
+  it("declarativeNetRequest 写入规则失败时记录诊断并继续请求", async () => {
+    vi.stubGlobal("chrome", {
+      cookies: { getAll: vi.fn(async () => [{ name: "__session", value: "ok" }]) },
+      declarativeNetRequest: {
+        updateSessionRules: vi.fn(async () => {
+          throw new Error("dnr unavailable");
+        }),
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(VALID_FLIGHT_BODY, { status: 200 })));
+    const card = await collectMuse(now);
+    expect(card.status).toBe("ok");
+    expect(card.diagnostics).toEqual(
+      expect.arrayContaining([{ path: "muse.dnr_rule", value: "error" }]),
+    );
+  });
+
+  it("动态发现时页面跳转到外域则提示登录失效，且不会携带 Cookie 请求外域 chunk", async () => {
+    stubMuseCookies([{ name: "__session", value: "ok" }]);
+    const fetched: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        fetched.push(url);
+        if (url === MUSE_URL && init?.method === "POST") {
+          return new Response("Not Found", { status: 404 });
+        }
+        if (url === MUSE_URL && init?.method === "GET") {
+          const res = new Response("<html></html>", { status: 200 });
+          Object.defineProperty(res, "url", { value: "https://accounts.example.com/login" });
+          return res;
+        }
+        return new Response("unexpected", { status: 500 });
+      }),
+    );
+    const card = await collectMuse(now);
+    expect(card.status).toBe("unavailable");
+    expect(card.message).toBe(MUSE_AUTH_EXPIRED_MESSAGE);
+    expect(card.diagnostics).toEqual(
+      expect.arrayContaining([{ path: "muse.discovery.redirected", value: true }]),
+    );
+    expect(fetched.every((u) => u.startsWith("https://muse.ai/"))).toBe(true);
+  });
+
+  it("动态发现时跳过页面中引用的外域 chunk", async () => {
+    stubMuseCookies([{ name: "__session", value: "ok" }]);
+    const fetched: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        fetched.push(url);
+        if (url === MUSE_URL && init?.method === "POST") {
+          return new Response("Not Found", { status: 404 });
+        }
+        if (url === MUSE_URL && init?.method === "GET") {
+          return new Response(
+            '<html><script src="https://evil.example.com/_next/static/chunks/app/page-x.js"></script></html>',
+            { status: 200 },
+          );
+        }
+        return new Response("unexpected", { status: 500 });
+      }),
+    );
+    const card = await collectMuse(now);
+    expect(card.status).toBe("unavailable");
+    expect(fetched).not.toContain("https://evil.example.com/_next/static/chunks/app/page-x.js");
+    expect(card.diagnostics).toEqual(
+      expect.arrayContaining([{ path: "muse.discovery.chunks", value: 0 }]),
+    );
+  });
+
+  it("请求带超时信号，超时中止时返回不可用且不编造数字", async () => {
+    stubMuseCookies([{ name: "__session", value: "ok" }]);
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const card = await collectMuse(now);
+    expect(card.status).toBe("unavailable");
+    expect(card.metrics).toEqual([]);
+    expect(card.updatedAt).toBe(now.toISOString());
+  });
+
+  it("没有 chrome 全局对象时不抛错", async () => {
+    vi.stubGlobal("chrome", undefined);
+    const card = await collectMuse(now);
+    expect(card.status).toBe("unavailable");
+    expect(card.message).toBe(MUSE_GUIDANCE);
+  });
+
+  it("同源判断只接受 https://muse.ai", () => {
+    expect(isSameMuseOrigin("https://muse.ai/settings")).toBe(true);
+    expect(isSameMuseOrigin("https://www.muse.ai/")).toBe(false);
+    expect(isSameMuseOrigin("http://muse.ai/")).toBe(false);
+    expect(isSameMuseOrigin("not a url")).toBe(false);
+    expect(isSameMuseOrigin(undefined)).toBe(false);
   });
 });

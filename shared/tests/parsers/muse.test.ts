@@ -127,4 +127,64 @@ describe("Muse 响应解析与卡片构建", () => {
     expect(extractMuseSubscriptionActionId("console.log('unrelated')")).toBeNull();
     expect(DEFAULT_MUSE_SUBSCRIPTION_ACTION_ID).toMatch(/^[0-9a-f]{40,42}$/);
   });
+  it("登录页 HTML 中出现裸 region 字段时按未登录处理，仅地区限制短语才判为地区受限", () => {
+    const loginHtml =
+      '<!DOCTYPE html><html><head><meta name="region" content="cn"></head><body>Sign in</body></html>';
+    expect(parseMuseSubscriptionResponse(loginHtml)).toEqual({
+      kind: "unauthenticated",
+      reason: "html_response",
+    });
+    expect(parseMuseSubscriptionResponse("<html><body>地区不可用</body></html>").kind).toBe(
+      "unavailable",
+    );
+    expect(parseMuseSubscriptionResponse("<html><body>region_restricted</body></html>").kind).toBe(
+      "unavailable",
+    );
+    expect(
+      parseMuseSubscriptionResponse('1:{"success":false,"error":"region blocked"}').kind,
+    ).toBe("unavailable");
+  });
+
+  it("只有文本类额外额度且没有进度指标时回退为不可用", () => {
+    const now = new Date("2026-12-18T02:00:00.000Z");
+    const card = buildMuseCard(
+      { tierName: "Muse 免费版", topupRowLabel: "额外的使用额度", topupRowValueLabel: "已使用 0%（剩余 10 亿个词元）" },
+      { now, diagnostics: [{ path: "muse.default.status", value: 200 }] },
+    );
+    expect(card.status).toBe("unavailable");
+    expect(card.metrics).toEqual([]);
+    expect(card.period).toBeUndefined();
+    expect(card.updatedAt).toBe(now.toISOString());
+    expect(card.diagnostics).toEqual([{ path: "muse.default.status", value: 200 }]);
+
+    const topupOnly = buildMuseCard({ topupPercentUsed: 25, topupRowValueLabel: "已使用 25%" });
+    expect(topupOnly.status).toBe("ok");
+    expect(topupOnly.metrics.find((m) => m.id === "topup-quota")?.kind).toBe("progress");
+    expect(topupOnly.period).toBeUndefined();
+  });
+
+  it("resetsAt 为 0 或负数时忽略重置时间，不生成 1970 年周期", () => {
+    for (const resetsAt of [0, -5]) {
+      const parsed = parseMuseSubscriptionResponse(
+        JSON.stringify({ success: true, subscription: { usage: { percentUsed: 10, resetsAt } } }),
+      );
+      expect(parsed.kind).toBe("ok");
+      if (parsed.kind !== "ok") return;
+      expect(parsed.usage.resetsAt).toBeUndefined();
+      const card = buildMuseCard(parsed.usage);
+      expect(card.status).toBe("ok");
+      expect(card.period).toBeUndefined();
+      expect(card.metrics.find((m) => m.id === "reset")).toBeUndefined();
+    }
+    const built = buildMuseCard({ percentUsed: 10, resetsAt: new Date(0) });
+    expect(built.period).toBeUndefined();
+  });
+
+  it("支持多种格式的 fetchSubscriptionAction ID 声明", () => {
+    const id = "abcdef0123456789abcdef0123456789abcdef01";
+    expect(extractMuseSubscriptionActionId('{"fetchSubscriptionAction":"' + id + '"}')).toBe(id);
+    expect(extractMuseSubscriptionActionId("fetchSubscriptionAction: '" + id.toUpperCase() + "'")).toBe(id);
+    expect(extractMuseSubscriptionActionId('"' + id + '":"fetchSubscriptionAction"')).toBe(id);
+    expect(extractMuseSubscriptionActionId("fetchSubscriptionAction: 'not-hex'")).toBeNull();
+  });
 });

@@ -3,12 +3,13 @@ import {
   DEFAULT_MUSE_SUBSCRIPTION_ACTION_ID,
   extractMuseChunkUrls,
   extractMuseSubscriptionActionId,
-  makeCard,
   MUSE_GUIDANCE,
   MUSE_ORIGIN,
   MUSE_SUBSCRIPTION_ACTION_BODY,
   MUSE_URL,
   parseMuseSubscriptionResponse,
+  unavailableCard,
+  withUpdatedAt,
   type DiagnosticField,
   type MuseParseResult,
   type ProviderCard,
@@ -29,11 +30,30 @@ export const MUSE_RATE_LIMIT_MESSAGE = "Muse 请求过于频繁，请稍后重�
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const MAX_DISCOVERY_CHUNKS = 25;
 const DISCOVERY_BATCH_SIZE = 5;
+export const MUSE_REQUEST_TIMEOUT_MS = 10_000;
+
+function requestTimeoutSignal(): AbortSignal | undefined {
+  return typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+    ? AbortSignal.timeout(MUSE_REQUEST_TIMEOUT_MS)
+    : undefined;
+}
+
+/** 仅允许 https://muse.ai 同源 URL，避免发现阶段携带 Cookie 请求外域。 */
+export function isSameMuseOrigin(url: string | undefined): boolean {
+  if (!url) {
+    return false;
+  }
+  try {
+    return new URL(url).origin === MUSE_ORIGIN;
+  } catch {
+    return false;
+  }
+}
 
 const MUSE_DNR_RULE_ID = 11001;
 
 async function ensureMuseOriginRule(diagnostics: DiagnosticField[]): Promise<void> {
-  const dnr = chrome.declarativeNetRequest;
+  const dnr = (globalThis as { chrome?: typeof chrome }).chrome?.declarativeNetRequest;
   if (!dnr?.updateSessionRules) {
     return;
   }
@@ -88,14 +108,8 @@ function unavailableMuse(
   now: Date,
   diagnostics: DiagnosticField[],
 ): ProviderCard {
-  return makeCard("muse", {
-    status: "unavailable",
-    message,
-    unofficial: true,
-    metrics: [],
-    updatedAt: now.toISOString(),
-    diagnostics: diagnostics.length > 0 ? diagnostics : undefined,
-  });
+  const card = withUpdatedAt(unavailableCard("muse", message, { unofficial: true }), now);
+  return diagnostics.length > 0 ? { ...card, diagnostics } : card;
 }
 
 interface ActionCallResult {
@@ -119,6 +133,7 @@ async function callMuseSubscriptionAction(
       "Next-Action": actionId,
     },
     body: MUSE_SUBSCRIPTION_ACTION_BODY,
+    signal: requestTimeoutSignal(),
   });
 
   diagnostics.push({ path: `muse.${stage}.status`, value: response.status });
@@ -145,22 +160,34 @@ async function callMuseSubscriptionAction(
   return { kind: "parsed", status: response.status, parsed };
 }
 
+interface DiscoveryResult {
+  id: string | null;
+  redirected: boolean;
+}
+
 async function discoverLatestMuseActionId(
   diagnostics: DiagnosticField[],
-): Promise<string | null> {
+): Promise<DiscoveryResult> {
   try {
     const pageResponse = await fetch(MUSE_URL, {
       method: "GET",
       credentials: "include",
       redirect: "follow",
       headers: { Accept: "text/html,application/xhtml+xml,*/*" },
+      signal: requestTimeoutSignal(),
     });
     diagnostics.push({ path: "muse.discovery.page_status", value: pageResponse.status });
+    if (pageResponse.url && !isSameMuseOrigin(pageResponse.url)) {
+      diagnostics.push({ path: "muse.discovery.redirected", value: true });
+      return { id: null, redirected: true };
+    }
     if (!pageResponse.ok) {
-      return null;
+      return { id: null, redirected: false };
     }
     const html = await pageResponse.text();
-    const chunkUrls = extractMuseChunkUrls(html, MUSE_ORIGIN).slice(0, MAX_DISCOVERY_CHUNKS);
+    const chunkUrls = extractMuseChunkUrls(html, MUSE_ORIGIN)
+      .filter((url) => isSameMuseOrigin(url))
+      .slice(0, MAX_DISCOVERY_CHUNKS);
     diagnostics.push({ path: "muse.discovery.chunks", value: chunkUrls.length });
 
     for (let i = 0; i < chunkUrls.length; i += DISCOVERY_BATCH_SIZE) {
@@ -168,7 +195,11 @@ async function discoverLatestMuseActionId(
       const scripts = await Promise.all(
         batch.map(async (url) => {
           try {
-            const res = await fetch(url, { method: "GET", credentials: "include" });
+            const res = await fetch(url, {
+              method: "GET",
+              credentials: "include",
+              signal: requestTimeoutSignal(),
+            });
             return res.ok ? await res.text() : "";
           } catch {
             return "";
@@ -179,15 +210,15 @@ async function discoverLatestMuseActionId(
         const found = extractMuseSubscriptionActionId(script);
         if (found) {
           diagnostics.push({ path: "muse.discovery.found", value: true });
-          return found;
+          return { id: found, redirected: false };
         }
       }
     }
     diagnostics.push({ path: "muse.discovery.found", value: false });
-    return null;
+    return { id: null, redirected: false };
   } catch {
     diagnostics.push({ path: "muse.discovery.error", value: true });
-    return null;
+    return { id: null, redirected: false };
   }
 }
 
@@ -271,7 +302,11 @@ export async function collectMuse(now: Date = new Date()): Promise<ProviderCard>
       return resultToCard(initial, "default", diagnostics, now);
     }
 
-    const discoveredId = await discoverLatestMuseActionId(diagnostics);
+    const discovery = await discoverLatestMuseActionId(diagnostics);
+    if (discovery.redirected) {
+      return unavailableMuse(MUSE_AUTH_EXPIRED_MESSAGE, now, diagnostics);
+    }
+    const discoveredId = discovery.id;
     if (!discoveredId || discoveredId === DEFAULT_MUSE_SUBSCRIPTION_ACTION_ID) {
       return resultToCard(initial, "default", diagnostics, now);
     }

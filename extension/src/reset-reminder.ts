@@ -1,5 +1,5 @@
 import { evaluateResetReminders, type ResetReminder, type UsageSnapshot } from "@ai-usage-tracker/shared";
-import { loadCache, saveCache, type ExtensionSettings } from "./storage.js";
+import { loadCache, normalizeEmailReminderWebhookUrl, saveCache, type ExtensionSettings } from "./storage.js";
 
 const POPUP_CHANNEL = "popup";
 const EMAIL_CHANNEL = "email";
@@ -8,28 +8,6 @@ const EMAIL_TIMEOUT_MS = 10_000;
 function safeNotificationId(key: string): string
 {
   return key.replace(/[^A-Za-z0-9:._-]/g, "_");
-}
-
-function parseEmailWebhookUrl(rawUrl: string): URL | null
-{
-  let url: URL;
-  try
-  {
-    url = new URL(rawUrl.trim());
-  }
-  catch
-  {
-    return null;
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:")
-  {
-    return null;
-  }
-  if (url.username || url.password)
-  {
-    return null;
-  }
-  return url;
 }
 
 function pruneResetReminderNotified(
@@ -194,7 +172,8 @@ async function dispatchResetReminders(
       );
       if (pending.length > 0)
       {
-        const webhookUrl = parseEmailWebhookUrl(webhookRaw);
+        const normalizedWebhookUrl = normalizeEmailReminderWebhookUrl(webhookRaw);
+        const webhookUrl = normalizedWebhookUrl ? new URL(normalizedWebhookUrl) : null;
         if (!webhookUrl)
         {
           console.warn("[reset-reminder] 邮件 Webhook URL 不合法或含凭据，已跳过邮件提醒");
