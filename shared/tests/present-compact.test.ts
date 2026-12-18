@@ -17,6 +17,9 @@ import {
   isCompactVisibleMetric,
   ensureCompactSheetCards,
   renderCompactSheetHtml,
+  compactMetricResetTime,
+  buildGeminiWebCard,
+  generateDemoSnapshot,
 } from "../src/index.js";
 
 describe("精简展示", () => {
@@ -185,6 +188,100 @@ describe("精简展示", () => {
     expect(html).not.toContain("诊断");
     expect(html).not.toContain("按需计费");
     expect(html).not.toContain("第三方");
+  });
+
+  it("Gemini Web 每个窗口各自带重置时间，行首不再显示 5 小时窗口的重置（#13）", () => {
+    const card = buildGeminiWebCard(
+      {
+        subscriptionTier: "TIER1",
+        fiveHour: { usedPercent: 0, resetsAt: new Date("2026-12-18T13:11:00+08:00") },
+        weekly: { usedPercent: 8.2, resetsAt: new Date("2026-12-23T11:11:00+08:00") },
+      },
+      { now: new Date("2026-12-18T10:00:00+08:00") },
+    );
+    const html = renderCompactSheetHtml([card], ["gemini-web"]);
+    expect(html).toContain("Gemini Pro");
+    expect(html).toContain("0% · 12/18 13:11 重置");
+    expect(html).toContain("8.2% · 12/23 11:11 重置");
+    expect(html).not.toContain('class="period"');
+
+    const demo = generateDemoSnapshot(new Date("2026-12-18T10:00:00+08:00"));
+    const demoHtml = renderCompactSheetHtml(demo.cards, ["gemini-web"]);
+    expect(demoHtml).toContain("24% · 12/18 13:00 重置");
+    expect(demoHtml).toContain("12% · 12/22 10:00 重置");
+    expect(demoHtml).not.toContain('class="period"');
+  });
+
+  it("Gemini Web 只有一个窗口带重置时间时只给该窗口附时间；都没有备注时回退行首时间", () => {
+    const weeklyOnly = buildGeminiWebCard(
+      {
+        fiveHour: { usedPercent: 3 },
+        weekly: { usedPercent: 40, resetsAt: new Date("2026-12-23T11:11:00+08:00") },
+      },
+      { now: new Date("2026-12-18T10:00:00+08:00") },
+    );
+    const weeklyHtml = renderCompactSheetHtml([weeklyOnly], ["gemini-web"]);
+    expect(weeklyHtml).toContain(">3%</span>");
+    expect(weeklyHtml).toContain("40% · 12/23 11:11 重置");
+    expect(weeklyHtml).not.toContain('class="period"');
+
+    const legacy = makeCard("gemini-web", {
+      title: "Gemini Pro",
+      status: "ok",
+      period: {
+        start: "2026-12-18T00:11:00.000Z",
+        end: "2026-12-18T05:11:00.000Z",
+        timeZone: "Asia/Shanghai",
+        kind: "quota-window",
+        label: "",
+      },
+      metrics: [
+        { id: "five-hour-quota", label: "5小时额度", kind: "progress", percent: 0 },
+        { id: "weekly-quota", label: "本周额度", kind: "progress", percent: 8.2 },
+      ],
+    });
+    const legacyHtml = renderCompactSheetHtml([legacy], ["gemini-web"]);
+    expect(legacyHtml).toContain('<div class="period">12/18 13:11</div>');
+    expect(legacyHtml).not.toContain("重置");
+  });
+
+  it("其他服务的进度条不附注重置时间，行首时间保持不变", () => {
+    const notebook = makeCard("notebooklm", {
+      status: "ok",
+      period: {
+        start: "2026-12-18T00:11:00.000Z",
+        end: "2026-12-18T05:11:00.000Z",
+        timeZone: "Asia/Shanghai",
+        kind: "rolling-quota",
+        label: "",
+      },
+      metrics: [
+        {
+          id: "weekly-quota",
+          label: "本周额度",
+          kind: "progress",
+          percent: 9,
+          note: "重置 2026年12月23日 11:11",
+        },
+      ],
+    });
+    const html = renderCompactSheetHtml([notebook], ["notebooklm"]);
+    expect(html).toContain('<div class="period">12/18 13:11</div>');
+    expect(html).toContain(">9%</span>");
+    expect(html).not.toContain("重置");
+
+    expect(compactMetricResetTime({ id: "x", label: "x", kind: "progress" })).toBeUndefined();
+    expect(
+      compactMetricResetTime({ id: "x", label: "x", kind: "progress", note: "剩余 80%" }),
+    ).toBeUndefined();
+    expect(
+      compactMetricResetTime({
+        id: "x",
+        label: "x",
+        kind: "progress",
+        note: "剩余 38%，重置 2026年12月17日 9:05",
+      }),
+    ).toBe("12/17 09:05");
   });
 
   it("无快照或缺少某家服务时仍渲染七行骨架，而不是单独一个破折号", () => {
