@@ -2,14 +2,14 @@
 
 [English](README.md) | 中文
 
-同时查看 DeepSeek、Kimi、Cursor 订阅、Grok Bot、Antigravity、Gemini Web 与 NotebookLM 的用量，并把同一份结果放到本机桌面小组件上。
+同时查看 DeepSeek、Kimi、Cursor 订阅、Grok Bot、Antigravity、Gemini Web、NotebookLM 与 Muse 的用量，并把同一份结果放到本机桌面小组件上。
 
-浏览器插件负责采集，桌面小组件负责常驻展示，并协助通过本机 `agy` CLI 读取 Antigravity 用量。两端只通过本机回环地址交换已经脱敏的用量快照，不会传输 API Key、Cookie 或登录凭证。七家服务使用各自独立的计费或额度周期，界面上不会把它们混成同一个「本月」。
+浏览器插件负责采集，桌面小组件负责常驻展示，并协助通过本机 `agy` CLI 读取 Antigravity 用量。两端只通过本机回环地址交换已经脱敏的用量快照，不会传输 API Key、Cookie 或登录凭证。八家服务使用各自独立的计费或额度周期，界面上不会把它们混成同一个「本月」。
 
 浏览器插件弹窗：
 
 <p align="center">
-  <img src="docs/extension-popup.png" alt="Chrome / Edge 插件弹窗，展示 DeepSeek、Kimi、Cursor、Grok Bot、Antigravity、Gemini Web 与 NotebookLM 用量">
+  <img src="docs/extension-popup.png" alt="Chrome / Edge 插件弹窗，展示 DeepSeek、Kimi、Cursor、Grok Bot、Antigravity、Gemini Web、NotebookLM 与 Muse 用量">
 </p>
 
 桌面小组件：
@@ -21,13 +21,14 @@
 ## 功能
 
 - Chrome / Edge Manifest V3 浏览器插件，以及轻量无边框的 Electron 桌面小组件。
-- 同时追踪 DeepSeek、Kimi / Moonshot 开放平台、Cursor 订阅、Grok Bot、Antigravity、Gemini Web 与 NotebookLM，各家周期互不混用。
-- 支持在插件设置中自定义选择要展示的 AI 工具类型（默认展示全部七家，自动同步到桌面小组件，也可在托盘菜单中按需筛选）。
+- 同时追踪 DeepSeek、Kimi / Moonshot 开放平台、Cursor 订阅、Grok Bot、Antigravity、Gemini Web、NotebookLM 与 Muse，各家周期互不混用。
+- 支持在插件设置中自定义选择要展示的 AI 工具类型（默认展示全部八家，自动同步到桌面小组件，也可在托盘菜单中按需筛选）。
 - DeepSeek 和 Kimi 可通过已登录的控制台会话读取；API Key 可选，用于更稳定地显示余额。
 - Cursor 和 Grok Bot 复用同一浏览器里的 `cursor.com` 登录 Cookie。
 - Antigravity 通过运行中的本机桌面小组件调用官方 `agy usage --json` 读取各模型池额度，无需填写额外密钥。
 - Gemini Web 复用同一浏览器里的 `gemini.google.com` 登录 Cookie，展示 5 小时滚动额度与本周额度。
 - NotebookLM 复用同一浏览器里的 `notebooklm.google.com`（或 `notebook.google.com`）Google 登录态。
+- Muse 复用同一浏览器里的 `muse.ai` 登录态。
 - 小组件监听 `127.0.0.1:47891`。同一台电脑上的插件会自动配对，同步 Token 只作为手动备选。
 - 打开演示模式即可生成贴近真实数据的模拟快照，并同步到桌面小组件。
 
@@ -90,6 +91,7 @@ ai-usage-tracker/
 | Antigravity | 独立的 5 小时与周额度窗口 | 本机桌面小组件调用 `agy usage --json`，通过受 `X-Sync-Token` 保护的 `127.0.0.1:47891/api/antigravity` 返回归一化卡片，展示 Gemini 与 Claude / GPT 的周额度、5 小时已用进度及下次重置时间（北京时间） | 未启动桌面小组件、未安装 `agy` 或尚未登录时给出明确提示，绝不编造数字 |
 | Gemini Web | 5 小时滚动窗口 + 每周额度周期 | 复用同一浏览器里的 `gemini.google.com` 登录态，读取 5 小时额度与本周额度比例及下次重置时间（按北京时间显示）；多 Google 账号时自动探测 `/u/0`–`/u/3`，也可在设置里指定账号序号 `/u/N` | 非官方网页接口。未登录、触发人机验证或接口变更时提示打开 [gemini.google.com/usage](https://gemini.google.com/usage) 查看，绝不编造数字 |
 | NotebookLM | 独立的 5 小时滚动窗口与周额度周期 | 复用同一浏览器的 Google 登录态访问 `notebook.google.com` / `notebooklm.google.com`，读取实时算力用量（5 小时与本周已用比例及下次重置时间） | 非官方接口。账号未启用算力计量时，自动回退展示笔记本容量（已建笔记本数 / 账号上限）。未登录或接口异常时显示引导文案，绝不编造数字 |
+| Muse | 独立的周额度周期 | 复用同一浏览器的 `muse.ai` 登录态读取周限额已用比例、下次重置时间（北京时间）与额外的使用额度（如有） | 非官方接口（Next.js Server Action，支持从页面 chunk 动态发现最新 action ID）。未登录、地区受限或接口异常时引导打开 [muse.ai](https://muse.ai)（设置 → 通用 → 使用情况），绝不编造数字 |
 
 补充说明：
 
@@ -100,6 +102,7 @@ ai-usage-tracker/
 - Antigravity 需要本机正在运行桌面小组件，且已安装并登录 `agy` CLI。
 - Gemini Web 需要在**同一个浏览器**里登录 [gemini.google.com/usage](https://gemini.google.com/usage)；如果登录了多个 Google 账号，可在设置中指定对应的 `/u/N` 账号序号。
 - NotebookLM 需要在**同一个浏览器**里登录 [notebooklm.google.com](https://notebooklm.google.com)（或 [notebook.google.com](https://notebook.google.com)）。
+- Muse 需要在**同一个浏览器**里登录 [muse.ai](https://muse.ai)。
 
 ## 安全约定
 

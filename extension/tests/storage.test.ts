@@ -69,6 +69,7 @@ describe("插件存储", () => {
       "antigravity",
       "gemini-web",
       "notebooklm",
+      "muse",
     ]);
   });
 

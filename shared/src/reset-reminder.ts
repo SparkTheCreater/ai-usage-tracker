@@ -122,6 +122,7 @@ function evaluateCard(
   const progressMetrics = (card.metrics ?? []).filter(
     (metric) =>
       metric?.kind === "progress" &&
+      metric.id !== "topup-quota" &&
       typeof metric.percent === "number" &&
       Number.isFinite(metric.percent),
   );

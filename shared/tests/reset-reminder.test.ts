@@ -310,3 +310,49 @@ describe("重置提醒评估器", () =>
     ).toEqual([]);
   });
 });
+
+describe("Muse 重置提醒集成", () => {
+  it("周额度临近重置且剩余充足时触发提醒，不受 topup-quota 已用比例干扰", () => {
+    const now = new Date("2026-12-24T08:00:00.000Z"); // 重置前约 5.7 小时
+    const resetsAt = new Date("2026-12-24T13:41:11.000Z");
+    const snapshot = {
+      version: 1 as const,
+      generatedAt: now.toISOString(),
+      cards: [
+        {
+          id: "muse" as const,
+          title: "Muse 免费版",
+          status: "ok" as const,
+          unofficial: true,
+          period: {
+            start: new Date(resetsAt.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString(),
+            end: resetsAt.toISOString(),
+            timeZone: "Asia/Shanghai" as const,
+            kind: "weekly-quota" as const,
+            label: "重置 2026年12月24日 21:41",
+          },
+          metrics: [
+            { id: "weekly-quota", label: "本周额度", kind: "progress" as const, percent: 2 },
+            {
+              id: "topup-quota",
+              label: "额外的使用额度",
+              kind: "progress" as const,
+              percent: 95,
+              text: "已使用 95%",
+            },
+          ],
+        },
+      ],
+    };
+
+    const reminders = evaluateResetReminders(
+      snapshot,
+      { leadHours: 24, remainingThresholdPercent: 50 },
+      now,
+    );
+    expect(reminders).toHaveLength(1);
+    expect(reminders[0]?.providerId).toBe("muse");
+    expect(reminders[0]?.remainingPercent).toBe(98);
+    expect(reminders[0]?.message).toContain("Muse 免费版");
+  });
+});

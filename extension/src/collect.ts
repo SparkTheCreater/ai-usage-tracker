@@ -13,6 +13,7 @@ import {
   collectGeminiWeb,
   collectGrokBot,
   collectMoonshot,
+  collectMuse,
   collectNotebookLM,
 } from "./adapters/index.js";
 import {
@@ -37,7 +38,7 @@ export async function collectUsage(
   const enabled = new Set<ProviderId>(enabledProviders);
   const cache = await loadCache();
   const kimiSession = enabled.has("moonshot") ? await loadKimiConsoleSession() : undefined;
-  const [deepseek, moonshot, cursor, grok, antigravity, geminiWeb, notebooklm] = await Promise.all([
+  const [deepseek, moonshot, cursor, grok, antigravity, geminiWeb, notebooklm, muse] = await Promise.all([
     enabled.has("deepseek")
       ? collectDeepSeek({
           apiKey: settings.deepseekApiKey,
@@ -74,6 +75,7 @@ export async function collectUsage(
         })
       : Promise.resolve(undefined),
     enabled.has("notebooklm") ? collectNotebookLM(now) : Promise.resolve(undefined),
+    enabled.has("muse") ? collectMuse(now) : Promise.resolve(undefined),
   ]);
 
   if (deepseek || moonshot) {
@@ -91,6 +93,7 @@ export async function collectUsage(
     antigravity,
     "gemini-web": geminiWeb,
     notebooklm,
+    muse,
   };
   const cards = enabledProviders
     .map((id) => byId[id])

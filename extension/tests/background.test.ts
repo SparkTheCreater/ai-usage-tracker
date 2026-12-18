@@ -156,14 +156,15 @@ describe("后台消息与刷新", () => {
       "antigravity",
       "gemini-web",
       "notebooklm",
+      "muse",
     ]);
   });
 
   it("REFRESH 会采集演示快照并写回缓存", async () => {
     const { listeners, local } = await bootBackground();
     const response = await send(listeners, { type: "REFRESH" });
-    expect(response.snapshot.cards).toHaveLength(7);
-    expect(local.store.lastSnapshot.cards).toHaveLength(7);
+    expect(response.snapshot.cards).toHaveLength(8);
+    expect(local.store.lastSnapshot.cards).toHaveLength(8);
     expect(typeof local.store.lastSyncOk).toBe("boolean");
   });
 

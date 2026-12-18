@@ -1,4 +1,4 @@
-/** 七家服务共用的归一化用量快照类型。 */
+/** 八家服务共用的归一化用量快照类型。 */
 
 export const SHANGHAI_TIMEZONE = "Asia/Shanghai" as const;
 export const SHANGHAI_OFFSET_SECONDS = 8 * 60 * 60;
@@ -20,7 +20,8 @@ export type ProviderId =
   | "grok-bot"
   | "antigravity"
   | "gemini-web"
-  | "notebooklm";
+  | "notebooklm"
+  | "muse";
 
 export const PROVIDER_TITLES: Record<ProviderId, string> = {
   deepseek: "DeepSeek",
@@ -30,6 +31,7 @@ export const PROVIDER_TITLES: Record<ProviderId, string> = {
   antigravity: "Antigravity",
   "gemini-web": "Gemini Web",
   notebooklm: "NotebookLM",
+  muse: "Muse",
 };
 
 export const PROVIDER_ORDER: ProviderId[] = [
@@ -40,6 +42,7 @@ export const PROVIDER_ORDER: ProviderId[] = [
   "antigravity",
   "gemini-web",
   "notebooklm",
+  "muse",
 ];
 
 export type PeriodKind =
