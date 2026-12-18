@@ -9,13 +9,13 @@ import {
   type UsageMetric,
 } from "./types.js";
 
-/** 插件弹窗固定尺寸：刚好容纳顶部工具栏与七家紧凑模块，无纵向滚动。 */
+/** 插件弹窗固定尺寸：刚好容纳顶部工具栏与八家紧凑模块，无纵向滚动。 */
 export const POPUP_WIDTH_PX = 340;
-export const POPUP_HEIGHT_PX = 630;
+export const POPUP_HEIGHT_PX = 712;
 
 /** 桌面小组件窗口尺寸（含 8px 透明边距），内部不可滚动。 */
 export const WIDGET_WINDOW_WIDTH_PX = 356;
-export const WIDGET_WINDOW_HEIGHT_PX = 646;
+export const WIDGET_WINDOW_HEIGHT_PX = 728;
 
 const WIDGET_CHROME_HEIGHT_PX = 61;
 const PROVIDER_ROW_HEIGHT_PX: Record<ProviderId, number> = {
@@ -26,9 +26,10 @@ const PROVIDER_ROW_HEIGHT_PX: Record<ProviderId, number> = {
   antigravity: 128,
   "gemini-web": 79,
   notebooklm: 82,
+  muse: 82,
 };
 
-/** 根据展示的工具列表计算桌面小组件窗口高度；全部展示时与默认 646px 一致。 */
+/** 根据展示的工具列表计算桌面小组件窗口高度；全部展示时与默认 728px 一致。 */
 export function computeWidgetWindowHeight(enabledProviders?: ProviderId[]): number {
   const providers = normalizeEnabledProviders(enabledProviders);
   return providers.reduce(
@@ -90,6 +91,9 @@ export function compactProviderTitle(card: ProviderCard): string {
   if (card.id === "notebooklm") {
     return card.title.trim() || "NotebookLM";
   }
+  if (card.id === "muse") {
+    return card.title.trim() || "Muse";
+  }
   return card.title;
 }
 
@@ -104,6 +108,7 @@ export function compactMetricLabel(metric: UsageMetric): string {
     "five-hour-quota": "5小时",
     "rolling-quota": "5小时",
     "weekly-quota": "本周",
+    "topup-quota": "额外额度",
     notebooks: "笔记本",
     "gemini-weekly": "Gemini 周",
     "gemini-5h": "Gemini 5h",
@@ -152,6 +157,9 @@ export function isCompactVisibleMetric(metric: UsageMetric): boolean {
 
 export function compactMetricValue(metric: UsageMetric): string {
   if (metric.kind === "progress" && metric.percent !== undefined) {
+    if (metric.id === "topup-quota" && metric.text && metric.text !== "暂无数据") {
+      return metric.text;
+    }
     return formatPercent(metric.percent);
   }
   if (
@@ -229,7 +237,7 @@ function renderBar(metric: UsageMetric, resetSuffix = ""): string {
   </div>`;
 }
 
-/** 无快照或缺少某家服务时，补齐七行骨架，避免只留下一个「—」。 */
+/** 无快照或缺少某家服务时，补齐八行骨架，避免只留下一个「—」。 */
 export function compactPlaceholderCard(id: ProviderId): ProviderCard {
   return makeCard(id, { status: "unavailable", metrics: [] });
 }

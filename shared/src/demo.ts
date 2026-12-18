@@ -33,6 +33,7 @@ export function generateDemoSnapshot(
   const geminiFiveHourReset = addHours(now, 3);
   const geminiWeeklyReset = addDays(now, 4);
   const notebookReset = addHours(now, 3);
+  const museReset = addHours(now, 96);
 
   const allCards = [
     makeCard("deepseek", {
@@ -185,6 +186,42 @@ export function generateDemoSnapshot(
           label: "下次重置",
           kind: "datetime",
           text: formatShanghaiDateTime(notebookReset),
+        },
+      ],
+      updatedAt: now.toISOString(),
+    }),
+    makeCard("muse", {
+      status: "ok",
+      title: "Muse 免费版",
+      unofficial: true,
+      period: {
+        start: addHours(museReset, -24 * 7).toISOString(),
+        end: museReset.toISOString(),
+        timeZone: SHANGHAI_TIMEZONE,
+        kind: "weekly-quota",
+        label: `重置 ${formatShanghaiDateTime(museReset)}`,
+      },
+      metrics: [
+        {
+          id: "weekly-quota",
+          label: "本周额度",
+          kind: "progress",
+          percent: 18,
+          note: `重置 ${formatShanghaiDateTime(museReset)}`,
+        },
+        {
+          id: "topup-quota",
+          label: "额外的使用额度",
+          kind: "progress",
+          percent: 0,
+          text: "已使用 0%（剩余 10 亿个词元）",
+          note: "已使用 0%（剩余 10 亿个词元）",
+        },
+        {
+          id: "reset",
+          label: "下次重置",
+          kind: "datetime",
+          text: formatShanghaiDateTime(museReset),
         },
       ],
       updatedAt: now.toISOString(),

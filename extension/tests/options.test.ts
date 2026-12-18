@@ -43,6 +43,7 @@ describe("选项页", () => {
       "provider-antigravity",
       "provider-gemini-web",
       "provider-notebooklm",
+      "provider-muse",
       "diagnostics",
       "diagnosticsBody",
     ]);
@@ -87,6 +88,7 @@ describe("选项页", () => {
       "provider-antigravity",
       "provider-gemini-web",
       "provider-notebooklm",
+      "provider-muse",
     ]) {
       expect(nodes[id].checked).toBe(true);
     }
@@ -316,6 +318,7 @@ describe("选项页", () => {
       "provider-antigravity",
       "provider-gemini-web",
       "provider-notebooklm",
+      "provider-muse",
       "diagnostics",
       "diagnosticsBody",
     ]);
@@ -341,6 +344,7 @@ describe("选项页", () => {
     expect(nodes["provider-antigravity"].checked).toBe(true);
     expect(nodes["provider-gemini-web"].checked).toBe(false);
     expect(nodes["provider-notebooklm"].checked).toBe(false);
+    expect(nodes["provider-muse"].checked).toBe(false);
 
     nodes["provider-deepseek"].checked = false;
     nodes["provider-cursor"].checked = false;
@@ -352,16 +356,17 @@ describe("选项页", () => {
     nodes["provider-moonshot"].checked = true;
     nodes["provider-grok-bot"].checked = true;
     nodes["provider-notebooklm"].checked = true;
+    nodes["provider-muse"].checked = true;
     nodes.form.dispatch("submit", { preventDefault() {} });
     await vi.waitFor(() => {
       expect(nodes.status.textContent).toBe("已保存，并开始刷新用量。");
     });
-    expect(local.store.enabledProviders).toEqual(["moonshot", "grok-bot", "notebooklm"]);
+    expect(local.store.enabledProviders).toEqual(["moonshot", "grok-bot", "notebooklm", "muse"]);
     expect(sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         type: "SETTINGS_UPDATED",
         settings: expect.objectContaining({
-          enabledProviders: ["moonshot", "grok-bot", "notebooklm"],
+          enabledProviders: ["moonshot", "grok-bot", "notebooklm", "muse"],
         }),
       }),
     );

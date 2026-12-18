@@ -284,7 +284,7 @@ describe("精简展示", () => {
     ).toBe("12/17 09:05");
   });
 
-  it("无快照或缺少某家服务时仍渲染七行骨架，而不是单独一个破折号", () => {
+  it("无快照或缺少某家服务时仍渲染八行骨架，而不是单独一个破折号", () => {
     const empty = renderCompactSheetHtml([]);
     expect(empty).toContain("DeepSeek");
     expect(empty).toContain("Kimi");
@@ -293,13 +293,14 @@ describe("精简展示", () => {
     expect(empty).toContain("Antigravity");
     expect(empty).toContain("Gemini Web");
     expect(empty).toContain("NotebookLM");
-    expect(empty.match(/class="row"/g)?.length).toBe(7);
+    expect(empty).toContain("Muse");
+    expect(empty.match(/class="row"/g)?.length).toBe(8);
     expect(empty).not.toBe('<div class="row"><div class="fallback">—</div></div>');
     expect(empty).toContain('class="name">DeepSeek<');
     expect(empty).toContain('class="fallback">—<');
 
     const fromNull = renderCompactSheetHtml(undefined);
-    expect(fromNull.match(/class="row"/g)?.length).toBe(7);
+    expect(fromNull.match(/class="row"/g)?.length).toBe(8);
 
     const partial = renderCompactSheetHtml([
       makeCard("deepseek", {
@@ -314,7 +315,8 @@ describe("精简展示", () => {
     expect(partial).toContain("Antigravity");
     expect(partial).toContain("Gemini Web");
     expect(partial).toContain("NotebookLM");
-    expect(partial.match(/class="row"/g)?.length).toBe(7);
+    expect(partial).toContain("Muse");
+    expect(partial.match(/class="row"/g)?.length).toBe(8);
     expect(ensureCompactSheetCards([]).map((card) => card.id)).toEqual([
       "deepseek",
       "moonshot",
@@ -323,6 +325,7 @@ describe("精简展示", () => {
       "antigravity",
       "gemini-web",
       "notebooklm",
+      "muse",
     ]);
   });
 });
@@ -333,6 +336,8 @@ describe("精简展示", () => {
     expect(compactProviderTitle({ ...makeCard("cursor"), title: "" })).toBe("Cursor");
     expect(compactProviderTitle({ ...makeCard("gemini-web"), title: "" })).toBe("Gemini Web");
     expect(compactProviderTitle({ ...makeCard("notebooklm"), title: "" })).toBe("NotebookLM");
+    expect(compactProviderTitle({ ...makeCard("muse"), title: "" })).toBe("Muse");
+    expect(compactMetricValue({ id: "topup-quota", label: "额外的使用额度", kind: "progress", percent: 0, text: "已使用 0%（剩余 10 亿个词元）" })).toBe("已使用 0%（剩余 10 亿个词元）");
   });
 
   it("进度、文本与暂无数据的可见性和取值，以及 0% 进度条", () => {
@@ -396,6 +401,7 @@ describe("自定义展示工具筛选与高度计算", () => {
       "antigravity",
       "gemini-web",
       "notebooklm",
+      "muse",
     ]);
     expect(normalizeEnabledProviders([])).toEqual([
       "deepseek",
@@ -405,6 +411,7 @@ describe("自定义展示工具筛选与高度计算", () => {
       "antigravity",
       "gemini-web",
       "notebooklm",
+      "muse",
     ]);
     expect(normalizeEnabledProviders(["cursor", "deepseek"])).toEqual(["deepseek", "cursor"]);
   });
@@ -418,6 +425,7 @@ describe("自定义展示工具筛选与高度计算", () => {
       "antigravity",
       "gemini-web",
       "notebooklm",
+      "muse",
     ]);
     expect(resolveDisplayedProviders(undefined, ["notebooklm", "antigravity"])).toEqual([
       "antigravity",

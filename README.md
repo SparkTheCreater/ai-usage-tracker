@@ -2,14 +2,14 @@
 
 English | [中文](README.zh.md)
 
-See DeepSeek, Kimi, Cursor, Grok Bot, Antigravity, Gemini Web, and NotebookLM usage in one place, and keep the same numbers on a desktop widget.
+See DeepSeek, Kimi, Cursor, Grok Bot, Antigravity, Gemini Web, NotebookLM, and Muse usage in one place, and keep the same numbers on a desktop widget.
 
 The browser extension collects the data. The Electron widget stays on the desktop. They exchange only a sanitized usage snapshot over the loopback address. API keys, cookies, and login credentials are never sent. Each service keeps its own billing period; the UI does not merge them into one "this month".
 
 Browser extension popup:
 
 <p align="center">
-  <img src="docs/extension-popup.png" alt="Chrome / Edge extension popup showing usage for DeepSeek, Kimi, Cursor, Grok Bot, Antigravity, Gemini Web, and NotebookLM">
+  <img src="docs/extension-popup.png" alt="Chrome / Edge extension popup showing usage for DeepSeek, Kimi, Cursor, Grok Bot, Antigravity, Gemini Web, NotebookLM, and Muse">
 </p>
 
 Desktop widget:
@@ -21,13 +21,14 @@ Desktop widget:
 ## Features
 
 - Chrome / Edge Manifest V3 extension plus a lightweight, borderless Electron widget.
-- Tracks DeepSeek, the Kimi / Moonshot open platform, a Cursor subscription, Grok Bot, Antigravity, Gemini Web, and NotebookLM, each with its own period.
-- Configurable provider visibility: choose which of the seven AI tools to collect and display in the extension settings (synced to the desktop widget, with optional local filtering in the widget tray menu).
+- Tracks DeepSeek, the Kimi / Moonshot open platform, a Cursor subscription, Grok Bot, Antigravity, Gemini Web, NotebookLM, and Muse, each with its own period.
+- Configurable provider visibility: choose which of the eight AI tools to collect and display in the extension settings (synced to the desktop widget, with optional local filtering in the widget tray menu).
 - DeepSeek and Kimi can be read from a logged-in console session. An API key is optional, and is used for a more stable balance.
 - Cursor and Grok Bot reuse the `cursor.com` login cookie in the same browser.
 - Antigravity reads local quota usage through the desktop widget via the official `agy usage --json` CLI, with no extra API key required.
 - Gemini Web reuses the `gemini.google.com` login cookie in the same browser to show 5-hour rolling and weekly quota progress.
 - NotebookLM reuses your Google login session on `notebooklm.google.com` (or `notebook.google.com`) in the same browser.
+- Muse reuses your browser login session on `muse.ai`.
 - The widget listens on `127.0.0.1:47891`. On the same machine the extension pairs automatically; a sync token is only a manual fallback.
 - Demo mode can generate a realistic snapshot and push it to the widget.
 
@@ -90,6 +91,7 @@ ai-usage-tracker/
 | Antigravity | Rolling 5-hour and weekly quota windows | The desktop widget runs `agy usage --json` locally and exposes only the normalized card over `127.0.0.1:47891/api/antigravity` (`X-Sync-Token` protected). Shows Gemini and Claude / GPT 5-hour and weekly usage bars plus the next reset time in Beijing time. | If the desktop widget is not running, or `agy` is not installed or signed in, the UI explains what is needed and never invents a number. |
 | Gemini Web | 5-hour rolling window + weekly quota cycle | Reuses the `gemini.google.com` session in the same browser to read the 5-hour and weekly quota percentages and next reset time (shown in Beijing time). In the compact list, each window shows its own reset time after its usage (for example "5小时 0% · 12/18 13:11 重置" and "本周 8.2% · 12/23 11:11 重置"), and the row header no longer shows a single time. Automatically probes `/u/0`–`/u/3` or uses an optional `/u/N` account index from Settings. | Unofficial web endpoint. On sign-out, verification challenge, or schema drift, the UI points you to [gemini.google.com/usage](https://gemini.google.com/usage) and never invents a number. |
 | NotebookLM | Independent 5-hour rolling and weekly quota windows | Reuses your Google session on `notebook.google.com` / `notebooklm.google.com` to read live compute usage (5-hour and weekly used percentages plus next reset time). | Unofficial API. If compute metering is not enabled on the account, falls back to notebook capacity (created notebooks / account limit). Never invents numbers when signed out or unavailable. |
+| Muse | Independent weekly quota window | Reuses your browser login session on `muse.ai` to read weekly quota used percentage, next reset time (Asia/Shanghai), and extra quota (when present). | Unofficial API (Next.js Server Action with automatic action ID fallback discovery). Guides you to `muse.ai` (Settings → General → Usage) when signed out, region-restricted, or unavailable, and never invents numbers. |
 
 Notes:
 
@@ -100,6 +102,7 @@ Notes:
 - Antigravity requires the desktop widget to be running locally and the Antigravity CLI (`agy`) to be installed and signed in.
 - Gemini Web needs you to be signed in to [gemini.google.com/usage](https://gemini.google.com/usage) in the **same browser**; if you use multiple Google accounts, you can optionally specify the `/u/N` account index in Settings.
 - NotebookLM needs you to be signed in to [notebooklm.google.com](https://notebooklm.google.com) (or [notebook.google.com](https://notebook.google.com)) in the **same browser**.
+- Muse needs you to be signed in to [muse.ai](https://muse.ai) in the **same browser**.
 
 ## Security
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { generateDemoSnapshot } from "../src/demo.js";
 
 describe("演示快照", () => {
-  it("按给定时间生成七家供应商的完整预览数据，不把 On-Demand 写成 1", () => {
+  it("按给定时间生成八家供应商的完整预览数据，不把 On-Demand 写成 1", () => {
     const now = new Date("2026-12-01T08:00:00.000Z");
     const snapshot = generateDemoSnapshot(now);
     expect(snapshot.demo).toBe(true);
@@ -15,6 +15,7 @@ describe("演示快照", () => {
       "antigravity",
       "gemini-web",
       "notebooklm",
+      "muse",
     ]);
 
     const moonshot = snapshot.cards.find((card) => card.id === "moonshot");
@@ -71,9 +72,16 @@ describe("演示快照", () => {
     expect(notebooklm?.period?.start).toBe(new Date(notebookReset.getTime() - 5 * hour).toISOString());
     expect(notebooklm?.metrics.find((item) => item.id === "rolling-quota")?.percent).toBe(28);
     expect(notebooklm?.metrics.find((item) => item.id === "weekly-quota")?.percent).toBe(9);
+
+    const muse = snapshot.cards.find((card) => card.id === "muse");
+    expect(muse?.unofficial).toBe(true);
+    expect(muse?.title).toBe("Muse 免费版");
+    expect(muse?.period?.kind).toBe("weekly-quota");
+    expect(muse?.metrics.find((item) => item.id === "weekly-quota")?.percent).toBe(18);
+    expect(muse?.metrics.find((item) => item.id === "topup-quota")?.percent).toBe(0);
   });
 
-  it("传入 enabledProviders 时只生成对应卡片，空数组回退为全部七家", () => {
+  it("传入 enabledProviders 时只生成对应卡片，空数组回退为全部八家", () => {
     const now = new Date("2026-12-01T08:00:00.000Z");
     const filtered = generateDemoSnapshot(now, ["grok-bot", "deepseek"]);
     expect(filtered.enabledProviders).toEqual(["deepseek", "grok-bot"]);
@@ -92,7 +100,8 @@ describe("演示快照", () => {
       "antigravity",
       "gemini-web",
       "notebooklm",
+      "muse",
     ]);
-    expect(fallback.cards).toHaveLength(7);
+    expect(fallback.cards).toHaveLength(8);
   });
 });
